@@ -1,6 +1,7 @@
 import { Button, Field, Input, Row, Stack, Text, Textarea, atom, read, set } from 'orca'
 import { call, server } from '../state'
 import { refreshIssue } from './CommandBar'
+import { tr } from '../../worker/i18n/index.mjs'
 import type { IssueDetail } from '../protocol'
 
 /** Longest summary and description the worker accepts. */
@@ -49,12 +50,12 @@ export function IssueEditForm({ issue }: { issue: IssueDetail }) {
   const tooLong = summary.length > MAX_SUMMARY || d.description.length > MAX_DESCRIPTION
   return (
     <Stack gap="xs">
-      <Field label="Summary">
-        <Input label="Summary" labelHidden value={d.summary} maxLength={MAX_SUMMARY} disabled={d.busy || undefined} onChange={(value) => patch({ summary: value.replace(/[\r\n]+/g, ' '), error: '' })} />
+      <Field label={tr('Summary')}>
+        <Input label={tr('Summary')} labelHidden value={d.summary} maxLength={MAX_SUMMARY} disabled={d.busy || undefined} onChange={(value) => patch({ summary: value.replace(/[\r\n]+/g, ' '), error: '' })} />
       </Field>
-      <Field label="Description">
+      <Field label={tr('Description')}>
         <Textarea
-          label="Description"
+          label={tr('Description')}
           labelHidden
           rows={10}
           value={d.description}
@@ -64,7 +65,7 @@ export function IssueEditForm({ issue }: { issue: IssueDetail }) {
       </Field>
       {issue.truncated ? (
         <Text muted size="sm">
-          This description is too long to edit here. Edit it in the browser.
+          {tr('This description is too long to edit here. Edit it in the browser.')}
         </Text>
       ) : null}
       {d.error ? (
@@ -74,10 +75,10 @@ export function IssueEditForm({ issue }: { issue: IssueDetail }) {
       ) : null}
       <Row gap="xs">
         <Button disabled={d.busy || !summary || tooLong} onPress={() => void save(issue)}>
-          Save
+          {tr('Save')}
         </Button>
         <Button variant="ghost" disabled={d.busy} onPress={stopEdit}>
-          Cancel
+          {tr('Cancel')}
         </Button>
       </Row>
     </Stack>

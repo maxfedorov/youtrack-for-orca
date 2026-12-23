@@ -3,6 +3,7 @@ import { createStatusBar, createFinishNotifier, refreshAfter } from '../worker/s
 import { createStateStore } from '../worker/state.mjs'
 import { createLaunchTracker } from '../worker/links.mjs'
 import { ok, fail } from '../worker/result.mjs'
+import { setLocale } from '../worker/i18n/index.mjs'
 import { fakeOrca, fakeStorage } from './helpers.mjs'
 
 const SERVERS = [
@@ -276,4 +277,32 @@ test('panes that never finish are forgotten past a limit, and the newest still n
   await n.onAgentStatus({ workspaceId: 'ws1', paneKey: 'mine-pane', terminalId: 'mine', state: 'done' })
   await clock.flush()
   assert.deepEqual(shown(), [{ title: 'Agent finished DEMO-1', body: 'two' }])
+})
+
+test('the count uses the default query that works in every language', async () => {
+  const { bar, counted, orca, state } = setup()
+  await orca.settings.set('defaultQuery', 'for: me #Unresolved')
+  await bar.refresh()
+  await state.setQuery('two', 'for: me #Unresolved')
+  await bar.refresh()
+  assert.deepEqual(counted, [['two', 'Assignee: me #Unresolved'], ['two', 'Assignee: me #Unresolved']])
+})
+
+test("the status bar and the notification are in Orca's language, and a long tooltip stays within Orca's limit", async (t) => {
+  t.after(() => setLocale('en'))
+  setLocale('ru-RU')
+  const { bar, updates } = setup({ count: fail('AUTH_FAILED', 'x') })
+  await bar.refresh()
+  assert.equal(updates().at(-1).tooltip, 'Вход не выполнен: two. Откройте панель, чтобы войти снова.')
+  const long = setup({ count: fail('QUERY_INVALID', 'm'.repeat(300)) })
+  await long.state.setQuery('two', 'q'.repeat(300))
+  await long.bar.refresh()
+  const { tooltip } = long.updates().at(-1)
+  assert.ok(tooltip.startsWith('Неверный запрос two: qqq') && tooltip.endsWith('…'), tooltip)
+  assert.equal(tooltip.length, 256)
+  const { store, shown, clock, works } = notifier()
+  await store.track({ terminalId: 'term_r', server: 'one', issueId: 'DEMO-7', workspaceId: 'identity:r', at: 1 })
+  await works({ workspaceId: 'identity:r', terminalId: 'term_r', paneKey: 'tab:r', state: 'done', receivedAt: 1 })
+  await clock.flush()
+  assert.deepEqual(shown(), [{ title: 'Агент закончил DEMO-7', body: 'one' }])
 })

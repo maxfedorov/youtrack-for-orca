@@ -7,6 +7,7 @@ import { askRemove } from '../removeServer'
 import { RemoveServerQuestion } from './RemoveServer'
 import { openSettings } from '../settingsState'
 import { CliUpdateButton, CliUpdateNote, loadCliUpdate } from './CliUpdate'
+import { tr } from '../../worker/i18n/index.mjs'
 
 /** The signed-out server whose terminal sign-in is shown. */
 const signingIn = atom<string | null>(null)
@@ -44,31 +45,32 @@ export function Header() {
       */}
       <Row gap="xs" align="end" wrap>
         <Select
-          label="Server"
+          label={tr('Server')}
+          labelHidden
           value={read(server) ?? undefined}
           options={servers.map((item) => ({ value: item.alias, label: item.alias }))}
           onChange={(value) => void choose(value)}
         />
-        <IconButton icon="add" variant="outline" label="Add server" onPress={openAddServer} />
+        <IconButton icon="add" variant="outline" label={tr('Add server')} onPress={openAddServer} />
         <IconButton
           icon="delete"
           variant="outline"
           tone="danger"
-          label="Remove server"
+          label={tr('Remove server')}
           disabled={!current}
           onPress={() => (current ? askRemove(current.alias, 'header') : undefined)}
         />
         <CliUpdateButton />
-        <IconButton icon="refresh" variant="ghost" label="Refresh" onPress={() => void refreshAll().then(loadCliUpdate)} />
-        <IconButton icon="settings" variant="ghost" label="Prompt templates and servers" onPress={openSettings} />
+        <IconButton icon="refresh" variant="ghost" label={tr('Refresh')} onPress={() => void refreshAll().then(loadCliUpdate)} />
+        <IconButton icon="settings" variant="ghost" label={tr('Settings')} onPress={openSettings} />
       </Row>
       <RemoveServerQuestion from="header" />
       <CliUpdateNote />
       {current && current.status !== 'authenticated' ? (
         <Row gap="xs">
-          <Badge tone="warning">Signed out</Badge>
+          <Badge tone="warning">{tr('Signed out')}</Badge>
           <Button variant="ghost" onPress={() => set(signingIn, read(signingIn) === current.alias ? null : current.alias)}>
-            Sign in again
+            {tr('Sign in again')}
           </Button>
         </Row>
       ) : null}

@@ -1,5 +1,6 @@
 import { assert, mount, mockHost, test } from 'orca/testing'
 import * as panel from '../src/panel'
+import { openIssue } from './list'
 
 const ok = <T,>(data: T) => ({ ok: true as const, data })
 const fail = (code: string, message: string) => ({ ok: false as const, error: { code, message } })
@@ -28,7 +29,7 @@ function host(finish: unknown, over: Record<string, unknown> = {}) {
 const calls = (h: any, name: string) => h.callsOf('plugin.request').filter((c: any) => c.name === name)
 async function start(h: any) {
   const view = await mount(panel, { host: h })
-  await view.activateRow(view.find({ type: 'Table' }), 'DEMO-1')
+  await openIssue(view, 'DEMO-1')
   await view.press({ role: 'button', text: 'Start →' })
   return view
 }
@@ -68,6 +69,20 @@ test('with several fields to choose from, another field starts at its own first 
   await view.unmount()
 })
 
+test('fields and values show in the language of the account, the prompt keeps their own names', async () => {
+  const h = host({
+    comment: false, field: 'Stage',
+    fields: [{ name: 'Stage', label: 'Стадия', values: ['Open', 'Done'], labels: { Open: 'Открыта' }, state: '' }, { name: 'Type', values: ['Bug'], state: '' }]
+  })
+  const view = await start(h)
+  assert.deepEqual(view.find({ type: 'Select', label: 'Field to set when done' }).props.options.map((o: any) => o.label), ['Стадия', 'Type'])
+  const values = view.find({ type: 'Select', label: 'Then set Стадия to' })
+  assert.deepEqual(values.props.options.map((o: any) => o.label), ["Don't change", 'Открыта', 'Done'])
+  await view.select({ type: 'Select', label: 'Then set Стадия to' }, 'Open')
+  assert.ok(promptOf(view).endsWith("issue field set -- DEMO-1 'Stage' 'Open'"))
+  await view.unmount()
+})
+
 test('a start without a prompt sends no finish choice to remember', async () => {
   const h = host(FINISH)
   const view = await start(h)
@@ -91,13 +106,13 @@ test('the settings choose the finish options first; without a state field only t
 test('settings install the skill for coding agents and say what happened', async () => {
   const h = host(FINISH, { 'yt.skill.install': ok({ messages: ['installed youtrack-cli for codex (2.1.0)'] }), 'yt.templates': ok({ templates: [], defaultId: '' }), 'yt.servers.defaults': ok({ repos: [], defaults: {} }) })
   const view = await mount(panel, { host: h })
-  await view.press({ label: 'Prompt templates and servers' })
+  await view.press({ label: 'Settings' })
   await view.press({ role: 'button', text: 'Install or update the skill' })
   assert.equal(calls(h, 'yt.skill.install').length, 1)
   assert.ok(view.find({ text: 'installed youtrack-cli for codex (2.1.0)' }))
   await view.unmount()
   const failing = await mount(panel, { host: host(FINISH, { 'yt.skill.install': fail('UNKNOWN', 'no AI coding agents detected'), 'yt.templates': ok({ templates: [], defaultId: '' }), 'yt.servers.defaults': ok({ repos: [], defaults: {} }) }) })
-  await failing.press({ label: 'Prompt templates and servers' })
+  await failing.press({ label: 'Settings' })
   await failing.press({ role: 'button', text: 'Install or update the skill' })
   assert.ok(failing.find({ text: 'no AI coding agents detected' }))
   await failing.unmount()

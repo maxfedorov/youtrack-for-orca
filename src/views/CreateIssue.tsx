@@ -4,6 +4,7 @@ import { currentIssue, issues, rerunSearch } from '../listState'
 import { Combobox } from './Combobox'
 import { cutNote, fieldValues, loadFieldValues, pickable, valueOptions } from './FieldEditor'
 import { MAX_DESCRIPTION, MAX_SUMMARY } from './IssueEdit'
+import { tr } from '../../worker/i18n/index.mjs'
 import type { FieldMeta } from '../protocol'
 
 type Form = {
@@ -103,14 +104,14 @@ async function create(): Promise<void> {
 function FieldPicker({ draftId, field }: { draftId: string; field: FieldMeta }) {
   const f = read(form)
   const known = fieldValues(draftId, field.name)
-  if (!known || known.status === 'loading') return <Text muted size="sm">{`Loading the values of ${field.name}…`}</Text>
+  if (!known || known.status === 'loading') return <Text muted size="sm">{tr('Loading the values of {name}…', { name: field.name })}</Text>
   if (known.status === 'error') return <Text muted size="sm">{`${field.name}: ${known.error}`}</Text>
   return (
     <Stack gap="xs">
       <Combobox
         label={field.name}
         value={f.values[field.name] ?? null}
-        placeholder={field.value && field.value !== '\u2014' ? field.value : field.required ? 'Required' : 'Default'}
+        placeholder={field.value && field.value !== '\u2014' ? field.value : field.required ? tr('Required') : tr('Default')}
         disabled={f.busy}
         options={valueOptions(known.values)}
         onChange={(value) => patch({ values: { ...read(form).values, [field.name]: value }, error: '' })}
@@ -135,7 +136,7 @@ function Fields() {
       </Callout>
     )
   }
-  if (!f.draft) return <Text muted size="sm">{f.project ? `Loading the fields of ${f.project}…` : ''}</Text>
+  if (!f.draft) return <Text muted size="sm">{f.project ? tr('Loading the fields of {project}…', { project: f.project }) : ''}</Text>
   const usable = f.draft.fields.filter(pickable)
   const required = usable.filter((field) => field.required)
   const optional = usable.filter((field) => !field.required)
@@ -147,12 +148,12 @@ function Fields() {
         <FieldPicker key={field.name} draftId={draftId} field={field} />
       ))}
       {unsupported.length > 0 ? (
-        <Text muted size="sm">{`Also required, set after creating with a command: ${unsupported.map((field) => field.name).join(', ')}.`}</Text>
+        <Text muted size="sm">{tr('Also required, set after creating with a command: {names}.', { names: unsupported.map((field) => field.name).join(', ') })}</Text>
       ) : null}
       {optional.length > 0 ? (
         <Row gap="xs">
           <Button variant="ghost" size="sm" onPress={() => showMore(draftId, optional)}>
-            {f.more ? 'Fewer fields' : 'More fields'}
+            {f.more ? tr('Fewer fields') : tr('More fields')}
           </Button>
         </Row>
       ) : null}
@@ -169,9 +170,9 @@ export function CreateIssue() {
     <Stack gap="sm">
       <Row gap="xs" align="center">
         <Button variant="ghost" size="sm" disabled={f.busy} onPress={close}>
-          ← Back
+          {tr('← Back')}
         </Button>
-        <Heading level={3}>New issue</Heading>
+        <Heading level={3}>{tr('New issue')}</Heading>
       </Row>
       {f.projectsError ? (
         <Callout tone="danger">
@@ -179,18 +180,18 @@ export function CreateIssue() {
         </Callout>
       ) : null}
       <Combobox
-        label="Project"
+        label={tr('Project')}
         value={f.project}
-        placeholder="Choose a project"
+        placeholder={tr('Choose a project')}
         disabled={f.busy}
         options={f.projects.map((p) => ({ value: p.shortName, label: p.name, description: p.shortName }))}
         onChange={(project) => void chooseProject(project)}
       />
-      <Field label="Summary">
-        <Input label="Summary" labelHidden value={f.summary} maxLength={MAX_SUMMARY} disabled={f.busy || undefined} onChange={(value) => patch({ summary: value.replace(/[\r\n]+/g, ' '), error: '' })} />
+      <Field label={tr('Summary')}>
+        <Input label={tr('Summary')} labelHidden value={f.summary} maxLength={MAX_SUMMARY} disabled={f.busy || undefined} onChange={(value) => patch({ summary: value.replace(/[\r\n]+/g, ' '), error: '' })} />
       </Field>
-      <Field label="Description">
-        <Textarea label="Description" labelHidden rows={6} value={f.description} disabled={f.busy || undefined} onChange={(value) => patch({ description: value, error: '' })} />
+      <Field label={tr('Description')}>
+        <Textarea label={tr('Description')} labelHidden rows={6} value={f.description} disabled={f.busy || undefined} onChange={(value) => patch({ description: value, error: '' })} />
       </Field>
       {f.project ? <Fields /> : null}
       {f.error ? (
@@ -200,7 +201,7 @@ export function CreateIssue() {
       ) : null}
       <Row gap="xs">
         <Button disabled={f.busy || !f.draft || !summary || summary.length > MAX_SUMMARY || f.description.length > MAX_DESCRIPTION} onPress={() => void create()}>
-          Create
+          {tr('Create')}
         </Button>
       </Row>
     </Stack>

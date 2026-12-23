@@ -1,6 +1,7 @@
 import { Button, Field, Input, Row, Stack, Text, atom, read, set, update } from 'orca'
 import { call, server, view } from '../state'
 import { listStatus, loadLinks, rerunSearch } from '../listState'
+import { tr } from '../../worker/i18n/index.mjs'
 
 /** Longest command the worker accepts. */
 export const MAX_COMMAND = 500
@@ -46,7 +47,7 @@ async function apply(id: string): Promise<void> {
   if (answer.ok) {
     patch(key, { ...EMPTY, applied: true })
   } else if (answer.code === 'TIMEOUT') {
-    patch(key, { busy: false, note: MAY_HAVE_APPLIED })
+    patch(key, { busy: false, note: tr(MAY_HAVE_APPLIED) })
   } else {
     patch(key, { busy: false, error: answer.message })
     return
@@ -67,10 +68,10 @@ export function CommandBar({ id }: { id: string }) {
         One label (the Field's) above one line: the Input is drawn 36 px high, and so is a Button of
         size md, so the two match; Enter in the input applies the command like the button.
       */}
-      <Field label="Command">
+      <Field label={tr('Command')}>
         <Row gap="xs" align="center">
           <Input
-            label="Command"
+            label={tr('Command')}
             labelHidden
             placeholder="State Done"
             value={state.text}
@@ -84,7 +85,7 @@ export function CommandBar({ id }: { id: string }) {
             }}
           />
           <Button variant="outline" size="md" disabled={state.busy || !state.text.trim()} onPress={() => void apply(id)}>
-            Apply
+            {tr('Apply')}
           </Button>
         </Row>
       </Field>
@@ -98,7 +99,7 @@ export function CommandBar({ id }: { id: string }) {
         </Text>
       ) : state.applied ? (
         <Text muted size="sm">
-          Command applied.
+          {tr('Command applied.')}
         </Text>
       ) : null}
     </Stack>

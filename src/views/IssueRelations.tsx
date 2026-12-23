@@ -1,6 +1,7 @@
 import { Callout, Link, Progress, Stack, Text } from 'orca'
 import type { IssueDetail } from '../protocol'
 import { openLinked } from './IssueRowActions'
+import { tr } from '../../worker/i18n/index.mjs'
 
 type Linked = { id: string; summary: string; resolved: boolean }
 
@@ -30,7 +31,7 @@ export function IssueRelations({ issue }: { issue: IssueDetail }) {
       {blockers.length > 0 ? (
         <Callout tone="warning">
           <Text>
-            {'Blocked by '}
+            {tr('Blocked by')}{' '}
             {blockers.flatMap((linked, index) => [
               index > 0 ? ', ' : null,
               <Link key={linked.id} onPress={() => openLinked(linked.id)}>
@@ -42,8 +43,8 @@ export function IssueRelations({ issue }: { issue: IssueDetail }) {
       ) : null}
       {subtasks ? (
         <Stack gap="xs">
-          <Text size="sm" muted>{`Subtasks ${subtasks.done}/${subtasks.total} done`}</Text>
-          <Progress label="Subtasks done" labelHidden value={Math.round((subtasks.done / subtasks.total) * 100)} />
+          <Text size="sm" muted>{tr('Subtasks {done}/{total} done', { done: subtasks.done, total: subtasks.total })}</Text>
+          <Progress label={tr('Subtasks done')} labelHidden value={Math.round((subtasks.done / subtasks.total) * 100)} />
         </Stack>
       ) : null}
     </Stack>

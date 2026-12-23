@@ -8,6 +8,7 @@ import { AgentPicker } from './start/AgentPicker'
 import { BranchPicker } from './start/BranchPicker'
 import { Combobox } from './Combobox'
 import { server, view } from '../state'
+import { tr } from '../../worker/i18n/index.mjs'
 import type { StartPrepare } from '../protocol'
 
 /** Option value of "Don't change" (an option cannot have an empty value). */
@@ -17,11 +18,11 @@ const NO_STATE = '__none__'
 const BackButton = () => (
   <Row gap="xs" align="center">
     <Button variant="ghost" size="sm" disabled={read(running)} onPress={() => back()}>
-      ← Back
+      {tr('← Back')}
     </Button>
     {read(view).back ? (
       <Button variant="ghost" size="sm" disabled={read(running)} onPress={() => back(true)}>
-        Issue list
+        {tr('Issue list')}
       </Button>
     ) : null}
   </Row>
@@ -45,119 +46,119 @@ function Form({ id, p }: { id: string; p: StartPrepare }) {
         A Select under the Field's label, like every other field here: Orca draws a RadioGroup's
         circles a little above the text of their labels.
       */}
-      <Field label="Run in">
+      <Field label={tr('Run in')}>
         <Select
-          label="Run in"
+          label={tr('Run in')}
           labelHidden
           value={current}
           options={[
-            { value: 'worktree', label: 'New worktree', disabled: !worktreeAvailable(p) },
-            { value: 'current', label: 'Current workspace', disabled: !currentAvailable(p) }
+            { value: 'worktree', label: tr('New worktree'), disabled: !worktreeAvailable(p) },
+            { value: 'current', label: tr('Current workspace'), disabled: !currentAvailable(p) }
           ]}
           onChange={(value) => set(mode, usableMode(p, value === 'current' ? 'current' : 'worktree'))}
         />
       </Field>
-      {p.orcaCli ? null : <Text muted>Orca CLI not found — new worktrees are unavailable.</Text>}
+      {p.orcaCli ? null : <Text muted>{tr('Orca CLI not found — new worktrees are unavailable.')}</Text>}
       {p.orcaCli && p.reposError ? (
-        <Text muted size="sm">{`Projects could not be loaded, so new worktrees are unavailable: ${p.reposError}`}</Text>
+        <Text muted size="sm">{tr('Projects could not be loaded, so new worktrees are unavailable: {error}', { error: p.reposError })}</Text>
       ) : null}
       {p.workspacesError ? (
-        <Text muted size="sm">{`Workspaces could not be loaded, so the current workspace is unavailable: ${p.workspacesError}`}</Text>
+        <Text muted size="sm">{tr('Workspaces could not be loaded, so the current workspace is unavailable: {error}', { error: p.workspacesError })}</Text>
       ) : null}
       <Combobox
-        label="Project"
+        label={tr('Project')}
         value={read(repoId)}
-        placeholder="Choose a project"
+        placeholder={tr('Choose a project')}
         disabled={!worktree}
         options={p.repos.map((repo) => ({ value: repo.id, label: repo.name }))}
         onChange={setProject}
       />
-      <Field label="Name">
-        <Input label="Name" labelHidden value={read(name)} disabled={!worktree} onChange={(value) => set(name, value)} />
+      <Field label={tr('Name')}>
+        <Input label={tr('Name')} labelHidden value={read(name)} disabled={!worktree} onChange={(value) => set(name, value)} />
       </Field>
       <BranchPicker enabled={worktree} />
       {/* Not used for a new worktree: no value is shown then, but the choice is kept for Current workspace. */}
       <Combobox
-        label="Workspace"
+        label={tr('Workspace')}
         value={worktree ? null : read(workspaceId)}
-        placeholder={worktree ? 'A new worktree is created' : 'Choose a workspace'}
+        placeholder={worktree ? tr('A new worktree is created') : tr('Choose a workspace')}
         disabled={worktree}
         options={workspaceOptions(p.workspaces, p.defaultWorkspaceId)}
         onChange={(value) => set(workspaceId, value)}
       />
       {worktree ? null : (
         <Callout tone="warning">
-          <Text>The agent works in this folder on its current branch. No new branch is created.</Text>
+          <Text>{tr('The agent works in this folder on its current branch. No new branch is created.')}</Text>
         </Callout>
       )}
       <AgentPicker />
       {gate.hint ? <Text muted size="sm">{gate.hint}</Text> : null}
       {/* Switches: Orca centers them on their label's line, while a Checkbox's box sits above the text. */}
       <Switch
-        label="Start without a prompt"
+        label={tr('Start without a prompt')}
         checked={noPrompt}
         disabled={!agent}
         onChange={(on) => set(withoutPrompt, on)}
       />
       <Switch
-        label="Include issue description in prompt"
+        label={tr('Include issue description in prompt')}
         checked={read(includeDescription)}
         disabled={promptOff}
         onChange={toggleDescription}
       />
       {(p.articles?.length ?? 0) > 0 ? (
-        <Switch label="Include mentioned articles" checked={read(includeArticles)} disabled={promptOff} onChange={toggleArticles} />
+        <Switch label={tr('Include mentioned articles')} checked={read(includeArticles)} disabled={promptOff} onChange={toggleArticles} />
       ) : null}
       {p.templates.length > 0 ? (
         <Combobox
-          label="Template"
+          label={tr('Template')}
           value={read(templateId)}
-          placeholder="Choose a template"
+          placeholder={tr('Choose a template')}
           disabled={promptOff}
           options={p.templates.map((t) => ({ value: t.id, label: t.name }))}
           onChange={chooseTemplate}
         />
       ) : null}
       <Switch
-        label="Comment on the issue when done"
+        label={tr('Comment on the issue when done')}
         checked={read(finishComment)}
         disabled={promptOff}
         onChange={(on) => setFinish({ comment: on })}
       />
       {finishField && (p.finish?.fields.length ?? 0) > 1 ? (
-        <Field label="Field to set when done">
+        <Field label={tr('Field to set when done')}>
           <Select
-            label="Field to set when done"
+            label={tr('Field to set when done')}
             labelHidden
             value={finishField.name}
             disabled={promptOff}
-            options={(p.finish?.fields ?? []).map((f) => ({ value: f.name, label: f.name }))}
+            options={(p.finish?.fields ?? []).map((f) => ({ value: f.name, label: f.label ?? f.name }))}
             onChange={(value) => setFinish({ field: value })}
           />
         </Field>
       ) : null}
       {finishField ? (
-        <Field label={`Then set ${finishField.name} to`}>
+        <Field label={tr('Then set {name} to', { name: finishField.label ?? finishField.name })}>
           <Select
-            label={`Then set ${finishField.name} to`}
+            label={tr('Then set {name} to', { name: finishField.label ?? finishField.name })}
             labelHidden
             value={read(finishState) || NO_STATE}
             disabled={promptOff}
-            options={[{ value: NO_STATE, label: "Don't change" }, ...finishField.values.map((s) => ({ value: s, label: s }))]}
+            options={[{ value: NO_STATE, label: tr("Don't change") }, ...finishField.values.map((s) => ({ value: s, label: finishField.labels?.[s] ?? s }))]}
             onChange={(value) => setFinish({ state: value === NO_STATE ? '' : value })}
           />
         </Field>
       ) : null}
-      <Field label="Prompt">
-        <Textarea label="Prompt" labelHidden rows={8} value={read(prompt)} disabled={promptOff} onChange={editPrompt} />
+      <Field label={tr('Prompt')}>
+        <Textarea label={tr('Prompt')} labelHidden rows={8} value={read(prompt)} disabled={promptOff} onChange={editPrompt} />
       </Field>
       <Row gap="xs" align="center" justify="between">
         <Row gap="xs">
           <Button variant="ghost" size="sm" disabled={promptOff} onPress={resetPrompt}>
-            Reset to template
+            {tr('Reset to template')}
           </Button>
           <Button variant="ghost" size="sm" disabled={promptOff || length === 0} onPress={clearPrompt}>
-            Clear
+            {tr('Clear')}
           </Button>
         </Row>
         <Text tone={tooLong ? 'danger' : undefined} muted={!tooLong} size="sm">
@@ -166,7 +167,7 @@ function Form({ id, p }: { id: string; p: StartPrepare }) {
       </Row>
       {tooLong ? (
         <Text tone="danger" size="sm">
-          The prompt is too long. Shorten it to {PROMPT_LIMIT} characters or fewer.
+          {tr('The prompt is too long. Shorten it to {max} characters or fewer.', { max: PROMPT_LIMIT })}
         </Text>
       ) : null}
       {error ? (
@@ -176,7 +177,7 @@ function Form({ id, p }: { id: string; p: StartPrepare }) {
       ) : null}
       <Row gap="xs">
         <Button disabled={!gate.ok} onPress={() => void submit(id)}>
-          Start
+          {tr('Start')}
         </Button>
       </Row>
     </Stack>
@@ -191,21 +192,21 @@ export function StartView({ id }: { id: string }) {
     <Stack gap="sm">
       <Row gap="xs" align="center">
         <BackButton />
-        <Heading level={3}>{`Start ${id}`}</Heading>
+        <Heading level={3}>{tr('Start {id}', { id })}</Heading>
       </Row>
       {ready === 'error' ? (
         <Callout tone="danger">
           <Stack gap="xs">
             <Text>{read(failure)}</Text>
             <Button variant="ghost" onPress={() => void load(id)}>
-              Retry
+              {tr('Retry')}
             </Button>
           </Stack>
         </Callout>
       ) : ready === 'ok' && p ? (
         <Form id={id} p={p} />
       ) : (
-        <Skeleton shape="text" lines={6} label="Loading" />
+        <Skeleton shape="text" lines={6} label={tr('Loading')} />
       )}
     </Stack>
   )

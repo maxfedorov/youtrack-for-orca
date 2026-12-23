@@ -2,6 +2,7 @@ import { Button, IconButton, Row, Stack, Text, read, set, shell } from 'orca'
 import { call, here, notice, panelError, view } from '../state'
 import { loadLinks } from '../listState'
 import { CommandBar } from './CommandBar'
+import { tr } from '../../worker/i18n/index.mjs'
 import type { IssueRow } from '../protocol'
 
 export const openDetail = (id: string) => set(view, { kind: 'detail', issueId: id })
@@ -18,7 +19,7 @@ export async function openInBrowser(url: string): Promise<void> {
   try {
     await shell.openExternal(url)
   } catch {
-    set(panelError, 'Could not open the browser. Try again.')
+    set(panelError, tr('Could not open the browser. Try again.'))
   }
 }
 
@@ -42,20 +43,20 @@ export function IssueRowActions({ issue, workspaceId }: { issue: IssueRow; works
       <Row gap="xs" align="center" wrap>
         {workspaceId ? (
           <Button variant="solid" tone="accent" size="sm" onPress={() => void openWorkspace(workspaceId)}>
-            Open →
+            {tr('Open →')}
           </Button>
         ) : (
           <Button variant="outline" size="sm" onPress={() => start(issue.id)}>
-            Start →
+            {tr('Start →')}
           </Button>
         )}
         {workspaceId ? (
           <Button variant="outline" size="sm" onPress={() => start(issue.id)}>
-            Start new workspace
+            {tr('Start new workspace')}
           </Button>
         ) : null}
-        <IconButton icon="file-text" label="Open issue details" variant="outline" onPress={() => openDetail(issue.id)} />
-        <IconButton icon="open-external" label="Open in browser" variant="outline" onPress={() => void openInBrowser(issue.url)} />
+        <IconButton icon="file-text" label={tr('Open issue details')} variant="outline" onPress={() => openDetail(issue.id)} />
+        <IconButton icon="open-external" label={tr('Open in browser')} variant="outline" onPress={() => void openInBrowser(issue.url)} />
       </Row>
       <CommandBar id={issue.id} />
     </Stack>

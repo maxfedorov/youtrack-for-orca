@@ -1,6 +1,8 @@
 /** Status bar count, the "agent finished" notification, and the hook that refreshes the count after changes. */
 import { CODES } from './result.mjs'
 import { toServers } from './mapping.mjs'
+import { effectiveQuery } from './query.mjs'
+import { tr } from './i18n/index.mjs'
 
 const ITEM = 'count'
 const SIGN_IN_CODES = new Set([CODES.AUTH_FAILED, CODES.NO_SERVERS])
@@ -9,11 +11,11 @@ const clock = (ms) => {
   const d = new Date(ms)
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
-/** Tooltips stay one short line. */
-const short = (text) => {
-  const line = String(text ?? '').split(/\r?\n/)[0].trim()
-  return line.length > 160 ? `${line.slice(0, 159)}…` : line
-}
+/** Orca refuses an update with a longer tooltip, and the old count would stay. */
+const MAX_TOOLTIP = 256
+const cut = (text, max) => (text.length > max ? `${text.slice(0, max - 1).replace(/[\ud800-\udbff]$/, '')}…` : text)
+/** The server's message in a tooltip stays one short line. */
+const short = (text) => cut(String(text ?? '').split(/\r?\n/)[0].trim(), 160)
 
 /**
  * @param {{
@@ -30,7 +32,7 @@ const short = (text) => {
 export function createStatusBar({ host, youtrack: youtrack0, getYoutrack, state, settings, now = Date.now }) {
   /** When the count last succeeded, for the tooltip of a later failure. */
   let lastCounted = null
-  const update = (patch) => host.call('statusBar.update', { id: ITEM, ...patch })
+  const update = (patch) => host.call('statusBar.update', { id: ITEM, ...patch, ...(patch.tooltip ? { tooltip: cut(patch.tooltip, MAX_TOOLTIP) } : {}) })
 
   /** `where` names the server and query of a failed count, when it got that far. */
   async function compute(youtrack) {
@@ -42,10 +44,10 @@ export function createStatusBar({ host, youtrack: youtrack0, getYoutrack, state,
     if (!chosen) return { ok: false, error: { code: CODES.NO_SERVERS, message: '' } }
     // The query the panel shows for this server; the default query until one was run there.
     const raw = await settings.get('defaultQuery')
-    const fallback = typeof raw === 'string' ? raw : ''
+    const fallback = typeof raw === 'string' ? effectiveQuery(raw) : ''
     let query = fallback
     try {
-      query = await state.getQuery(chosen.alias, fallback)
+      query = effectiveQuery(await state.getQuery(chosen.alias, fallback))
     } catch {
       // unreadable memory: the default query is counted
     }
@@ -58,16 +60,16 @@ export function createStatusBar({ host, youtrack: youtrack0, getYoutrack, state,
   function failureTooltip(r) {
     const message = short(r.error?.message)
     const code = r.error?.code
-    if (code === CODES.NO_SERVERS) return 'No YouTrack server. Open the panel to add one.'
-    if (code === CODES.AUTH_FAILED) return `Signed out of ${r.alias ?? 'the server'}. Open the panel to sign in again.`
-    if (code === CODES.QUERY_INVALID) return `The query ${r.where ?? ''} is not valid${message ? `: ${message}` : ''}`
-    const since = lastCounted == null ? '' : ` Last counted at ${clock(lastCounted)}.`
+    if (code === CODES.NO_SERVERS) return tr('No YouTrack server. Open the panel to add one.')
+    if (code === CODES.AUTH_FAILED) return tr('Signed out of {server}. Open the panel to sign in again.', { server: r.alias ?? tr('the server') })
+    if (code === CODES.QUERY_INVALID) return `${tr('The query {query} is not valid', { query: r.where ?? '' })}${message ? `: ${message}` : ''}`
+    const since = lastCounted == null ? '' : ` ${tr('Last counted at {time}.', { time: clock(lastCounted) })}`
     if (code === CODES.NETWORK || code === CODES.TIMEOUT) {
       // The CLI's own text ends with the cause ("…: connect: connection refused").
-      const cause = code === CODES.TIMEOUT ? 'no answer in time' : message.split(': ').at(-1)
-      return `${r.alias ?? 'The server'} is not reachable${cause ? `: ${cause}` : ''}.${since}`
+      const cause = code === CODES.TIMEOUT ? tr('no answer in time') : message.split(': ').at(-1)
+      return `${tr('{server} is not reachable', { server: r.alias ?? tr('The server') })}${cause ? `: ${cause}` : ''}.${since}`
     }
-    return `The count could not be updated${r.where ? ` (${r.where})` : ''}${message ? `: ${message}` : ''}.${since}`
+    return `${tr('The count could not be updated')}${r.where ? ` (${r.where})` : ''}${message ? `: ${message}` : ''}.${since}`
   }
 
   async function refresh() {
@@ -130,7 +132,7 @@ export function createFinishNotifier({
         workspaceId: event.workspaceId ?? undefined
       })
       if (!found) return
-      await host.call('notifications.show', { title: `Agent finished ${found.issueId}`, body: found.server })
+      await host.call('notifications.show', { title: tr('Agent finished {id}', { id: found.issueId }), body: found.server })
       await post?.('yt.agentFinished', { server: found.server, issueId: found.issueId, workspaceId: event.workspaceId ?? null })
     } catch {
       // a failed notification must not break the event stream

@@ -2,6 +2,7 @@ import { Button, Callout, IconButton, Row, Stack, Text, atom, read, set } from '
 import { call, env, unwrap } from '../state'
 import { refreshAll } from '../listState'
 import { openInBrowser } from './IssueRowActions'
+import { tr } from '../../worker/i18n/index.mjs'
 
 const RELEASES = 'https://github.com/JetBrains/youtrack-cli/releases'
 const RELEASE_PAGE = /^https:\/\/github\.com\/JetBrains\/youtrack-cli\/releases\/tag\/v\d{1,4}\.\d{1,4}\.\d{1,4}$/
@@ -53,7 +54,7 @@ async function skip(version: string): Promise<void> {
 export function CliUpdateButton() {
   const o = read(offer)
   if (!o) return null
-  return <IconButton icon="download" variant="outline" tone="accent" label={`YouTrack CLI ${o.latest} is available`} onPress={() => set(open, !read(open))} />
+  return <IconButton icon="download" variant="outline" tone="accent" label={tr('YouTrack CLI {latest} is available', { latest: o.latest })} onPress={() => set(open, !read(open))} />
 }
 
 /** The note under the header: the versions, Update, the release notes and Skip this version. */
@@ -65,7 +66,7 @@ export function CliUpdateNote() {
   return (
     <Callout tone="neutral">
       <Stack gap="xs">
-        <Text>{`YouTrack CLI ${o.latest} is available. You have ${o.current}.`}</Text>
+        <Text>{tr('YouTrack CLI {latest} is available. You have {current}.', { latest: o.latest, current: o.current })}</Text>
         {error ? (
           <Text tone="danger" size="sm">
             {error}
@@ -73,13 +74,13 @@ export function CliUpdateNote() {
         ) : null}
         <Row gap="xs" wrap>
           <Button variant="solid" tone="accent" size="sm" disabled={running} onPress={() => void upgrade()}>
-            {running ? 'Updating…' : 'Update'}
+            {running ? tr('Updating…') : tr('Update')}
           </Button>
           <Button variant="ghost" size="sm" onPress={() => void openInBrowser(RELEASE_PAGE.test(o.url) ? o.url : `${RELEASES}/latest`)}>
-            What's new
+            {tr("What's new")}
           </Button>
           <Button variant="ghost" size="sm" disabled={running} onPress={() => void skip(o.latest)}>
-            Skip this version
+            {tr('Skip this version')}
           </Button>
         </Row>
       </Stack>

@@ -2,6 +2,7 @@ import { atom, Button, Callout, EmptyState, Input, Link, Row, Stack, Text, read,
 import { call, env, loadEnv, panelError, server, unwrap, view } from '../state'
 import { onServerChanged } from '../listState'
 import { TerminalSignIn } from './TerminalSignIn'
+import { locale, tr } from '../../worker/i18n/index.mjs'
 
 const urlDraft = atom('')
 const adding = atom(false)
@@ -49,7 +50,7 @@ const sameUrl = (a: string, b: string) => a.replace(/\/+$/, '').toLowerCase() ==
 /** "Check again" while waiting: the sign-in may have finished without its post reaching the panel. */
 async function checkAdded(): Promise<void> {
   const url = read(urlDraft).trim()
-  const answer = await call('yt.env', {})
+  const answer = await call('yt.env', { locale: locale() })
   if (!read(adding)) return
   const found = answer.ok ? answer.data.servers.find((item) => sameUrl(item.url, url)) : undefined
   if (!found) {
@@ -64,7 +65,7 @@ async function checkAdded(): Promise<void> {
 
 /** "I've signed in" after the terminal sign-in: selects the server once the CLI lists it signed in. */
 async function checkTerminalSignIn(url: string): Promise<boolean> {
-  const answer = await call('yt.env', {})
+  const answer = await call('yt.env', { locale: locale() })
   const found = answer.ok ? answer.data.servers.find((item) => sameUrl(item.url, url) && item.status === 'authenticated') : undefined
   if (!found) return false
   stopWaiting()
@@ -94,7 +95,7 @@ export function onAdded(payload: unknown): void {
     if (read(view).kind === 'add' && alias) void selectAdded(alias)
     else void loadEnv()
   } else if (wasPending) {
-    set(addError, result?.ok === false ? unwrap(result as never).message : 'Could not add the server')
+    set(addError, result?.ok === false ? unwrap(result as never).message : tr('Could not add the server'))
   }
 }
 
@@ -121,7 +122,7 @@ async function add(): Promise<void> {
     deadline = null
     if (!read(adding)) return
     stopWaiting()
-    set(addError, DID_NOT_FINISH)
+    set(addError, tr(DID_NOT_FINISH))
   }, SIGN_IN_DEADLINE_MS)
   const answer = await call('yt.servers.add', { url })
   if (!answer.ok) {
@@ -134,12 +135,12 @@ const INSTALL_GUIDE = 'https://github.com/JetBrains/youtrack-cli#install'
 
 function InstallScreen() {
   return (
-    <EmptyState title="Install YouTrack CLI" icon="terminal" description="The plugin talks to YouTrack through the YouTrack command line tool.">
-      <Text>Install it as its README describes, then press Check again:</Text>
-      <Link href={INSTALL_GUIDE}>YouTrack CLI install instructions</Link>
+    <EmptyState title={tr('Install YouTrack CLI')} icon="terminal" description={tr('The plugin talks to YouTrack through the YouTrack command line tool.')}>
+      <Text>{tr('Install it as its README describes, then press Check again:')}</Text>
+      <Link href={INSTALL_GUIDE}>{tr('YouTrack CLI install instructions')}</Link>
       <Row gap="xs">
         <Button variant="outline" onPress={() => void loadEnv()}>
-          Check again
+          {tr('Check again')}
         </Button>
       </Row>
     </EmptyState>
@@ -153,9 +154,9 @@ function AddServerScreen() {
   const draft = read(urlDraft)
   return (
     <Stack gap="sm">
-      <Text weight="semibold">Add a YouTrack server</Text>
+      <Text weight="semibold">{tr('Add a YouTrack server')}</Text>
       <Input
-        label="Server URL"
+        label={tr('Server URL')}
         placeholder="https://youtrack.example.com"
         value={draft}
         disabled={waiting}
@@ -163,25 +164,25 @@ function AddServerScreen() {
         onSubmit={() => void add()}
       />
       <Button onPress={() => void add()} disabled={waiting || !draft.trim()}>
-        Add server
+        {tr('Add server')}
       </Button>
-      {waiting ? <Text muted>Waiting for sign-in in the browser…</Text> : null}
+      {waiting ? <Text muted>{tr('Waiting for sign-in in the browser…')}</Text> : null}
       {waiting && link ? (/^https?:\/\//i.test(link) ? <Link href={link}>{link}</Link> : <Text>{link}</Text>) : null}
-      {waiting && read(notYet) ? <Text muted size="sm">Not signed in yet.</Text> : null}
+      {waiting && read(notYet) ? <Text muted size="sm">{tr('Not signed in yet.')}</Text> : null}
       {waiting ? (
         <Row gap="xs">
           <Button variant="outline" onPress={() => void checkAdded()}>
-            Check again
+            {tr('Check again')}
           </Button>
           <Button variant="ghost" onPress={cancelAdd}>
-            Cancel
+            {tr('Cancel')}
           </Button>
         </Row>
       ) : null}
       {!waiting && !failure && !read(viaTerminal) ? (
         <Row gap="xs">
           <Button variant="ghost" size="sm" disabled={!draft.trim()} onPress={() => set(viaTerminal, true)}>
-            Sign in from a terminal instead
+            {tr('Sign in from a terminal instead')}
           </Button>
         </Row>
       ) : null}
@@ -209,7 +210,7 @@ export function AddServer() {
           set(view, { kind: 'list' })
         }}
       >
-        ← Back
+        {tr('← Back')}
       </Button>
       <AddServerScreen />
     </Stack>
@@ -218,7 +219,7 @@ export function AddServer() {
 
 export function Setup() {
   const current = read(env)
-  if (!current) return <Text muted>Loading…</Text>
+  if (!current) return <Text muted>{tr('Loading…')}</Text>
   if (!current.cli.found) return <InstallScreen />
   if (current.error) {
     return (
@@ -226,7 +227,7 @@ export function Setup() {
         <Stack gap="xs">
           <Text>{current.error}</Text>
           <Button variant="ghost" onPress={() => void loadEnv()}>
-            Retry
+            {tr('Retry')}
           </Button>
         </Stack>
       </Callout>

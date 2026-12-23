@@ -1,5 +1,6 @@
 import { assert, mount, mockHost, test } from 'orca/testing'
 import * as panel from '../src/panel'
+import { canLoadMore, listOf, loadMore, openIssue, rowOf, rowsOf, selectIssue } from './list'
 import { pick, shown } from './combo'
 
 const ok = <T,>(data: T) => ({ ok: true as const, data })
@@ -43,7 +44,6 @@ function requests(over: Record<string, unknown> = {}) {
   }
 }
 const calls = (host: any, name: string) => host.callsOf('plugin.request').filter((c: any) => c.name === name)
-const table = { type: 'Table' }
 
 test('enter runs search and saves query', async () => {
   const host = mockHost({ requests: requests() })
@@ -53,7 +53,7 @@ test('enter runs search and saves query', async () => {
   const search = calls(host, 'yt.issues.search')
   assert.deepEqual(search.at(-1).input, { server: 'main', query: 'project: DEMO', offset: 0, limit: 50 })
   assert.deepEqual(calls(host, 'yt.setQuery').at(-1).input, { server: 'main', query: 'project: DEMO' })
-  assert.deepEqual(view.rowsOf(view.find(table)), ['DEMO-1', 'DEMO-2'])
+  assert.deepEqual(rowsOf(view), ['DEMO-1', 'DEMO-2'])
   assert.ok(view.find({ text: '2 issues' }))
   assert.deepEqual(view.refusals, [])
   assert.deepEqual(view.errors, [])
@@ -78,7 +78,7 @@ test('invalid query is not saved and disables star', async () => {
   assert.ok(view.find({ role: 'button', text: 'Reset to default' }))
   assert.equal(view.find({ type: 'Input', label: 'Query' }).props.invalid, true)
   assert.equal(view.find({ role: 'button', label: 'Save search' }).props.disabled, true)
-  assert.equal(view.find(table), null)
+  assert.equal(listOf(view), null)
   await view.unmount()
 })
 
@@ -130,31 +130,62 @@ test('error never looks like zero issues', async () => {
   assert.equal(calls(host, 'yt.setQuery').length, 0)
   await view.press({ role: 'button', text: 'Retry' })
   assert.equal(view.find({ type: 'Callout', tone: 'danger' }), null)
-  assert.deepEqual(view.rowsOf(view.find(table)), ['DEMO-1', 'DEMO-2'])
+  assert.deepEqual(rowsOf(view), ['DEMO-1', 'DEMO-2'])
   await view.unmount()
 })
 
-test('created column is sortable and shows the creation time', async () => {
-  const host = mockHost({ requests: requests() })
+test('a row reads like YouTrack: summary, id and fields, then priority, status and the time of the update', async () => {
+  const done = issue(2, {
+    resolved: true, priority: { name: 'Major', label: 'Серьёзная', tone: 'warning' }, state: { name: 'Done', label: 'Готово' },
+    fields: { 'field:stage': 'Готово', 'field:priority': 'Серьёзная', 'field:fix versions': '2.0' }
+  })
+  const answer = ok({ issues: [issue(1), done], hasMore: false, total: 2, columns: ['Stage', 'Priority', 'Assignee', 'Fix versions', 'Created', 'Updated'], status: ['Stage'], labels: { 'field:fix versions': 'Версии' } })
+  const host = mockHost({ requests: requests({ 'yt.issues.search': answer }) })
   const view = await mount(panel, { host })
-  const col = view.find(table).props.columns.find((c: any) => c.key === 'created')
-  assert.equal(col.label, 'Created')
-  assert.equal(col.sortable, true)
-  assert.deepEqual(view.find(table).props.rows[0].cells.created, { type: 'relative', at: 1_690_000_000_001, format: 'short' })
-  await view.sort(view.find(table), 'created')
-  assert.match(calls(host, 'yt.issues.search').at(-1).input.query, /sort by: created asc$/)
+  const [first, second] = [rowOf(view, 'DEMO-1'), rowOf(view, 'DEMO-2')]
+  assert.equal(first.props.title, 'Issue 1')
+  assert.match(first.props.description, /^DEMO-1 · Jane Doe · Created .*2023.*$/)
+  assert.equal(first.props.icon, undefined)
+  assert.match(second.props.description, /^DEMO-2 · Версии: 2\.0 · Created /)
+  assert.equal(second.props.icon, 'check')
+  const badges = view.findAll({ type: 'Badge' }).map((b: any) => [b.text, b.props.tone])
+  assert.deepEqual(badges, [['Major', undefined], ['Open', undefined], ['Серьёзная', 'warning'], ['Готово', undefined]])
+  assert.deepEqual(view.findAll({ type: 'RelativeTime' }).map((t: any) => t.props.at), [1_700_000_000_001, 1_700_000_000_002])
+  assert.deepEqual(view.refusals, [])
+  assert.deepEqual(view.warnings, [])
   await view.unmount()
 })
 
-test('header click rewrites query', async () => {
+test('a field that is not shown stays out of the rows', async () => {
+  const answer = ok({ issues: [issue(1)], hasMore: false, total: 1, columns: ['Assignee'], status: [] })
+  const view = await mount(panel, { host: mockHost({ requests: requests({ 'yt.issues.search': answer }) }) })
+  assert.equal(rowOf(view, 'DEMO-1').props.description, 'DEMO-1 · Jane Doe')
+  assert.equal(view.find({ type: 'Badge' }), null)
+  assert.equal(view.find({ type: 'RelativeTime' }), null)
+  await view.unmount()
+})
+
+test('sorting rewrites the query: dates start with the newest, the button turns the order', async () => {
   const host = mockHost({ requests: requests() })
   const view = await mount(panel, { host })
-  await view.sort(view.find(table), 'updated')
-  assert.match(view.valueOf({ label: 'Query' }), /sort by: updated asc$/)
-  assert.match(calls(host, 'yt.issues.search').at(-1).input.query, /sort by: updated asc$/)
-  await view.sort(view.find(table), 'updated')
-  assert.match(view.valueOf({ label: 'Query' }), /sort by: updated desc$/)
-  assert.deepEqual(view.find(table).props.sort, { column: 'updated', direction: 'desc' })
+  const sort = { type: 'Select', label: 'Sort by' }
+  const last = () => calls(host, 'yt.issues.search').at(-1).input.query
+  assert.equal(view.find(sort).props.value, '__default__')
+  assert.deepEqual(view.find(sort).props.options.map((o: any) => o.label), ['Default order', 'Updated', 'Created', 'ID', 'Summary', 'State', 'Priority', 'Assignee'])
+  await view.select(sort, 'updated')
+  assert.equal(last(), 'for: me #Unresolved sort by: updated desc')
+  assert.equal(view.valueOf({ label: 'Query' }), last())
+  await view.press({ role: 'button', text: '↓ Descending' })
+  assert.equal(last(), 'for: me #Unresolved sort by: updated asc')
+  await view.select(sort, 'field:priority')
+  assert.equal(last(), 'for: me #Unresolved sort by: Priority asc')
+  await view.select(sort, '__default__')
+  assert.equal(last(), 'for: me #Unresolved')
+  assert.equal(view.find({ role: 'button', text: '↑ Ascending' }), null)
+  // A typed clause can name a field the list does not show.
+  await view.type({ label: 'Query' }, 'sort by: votes desc', { replace: true, submit: true })
+  assert.equal(view.find(sort).props.value, 'field:votes')
+  assert.ok(view.find(sort).props.options.some((o: any) => o.value === 'field:votes' && o.label === 'votes'))
   await view.unmount()
 })
 
@@ -226,13 +257,13 @@ test('empty saved searches show the hint', async () => {
 test('open shown for linked issue', async () => {
   const host = mockHost({ requests: requests({ 'yt.links': ok({ 'DEMO-1': 'ws-1' }) }) })
   const view = await mount(panel, { host })
-  await view.selectRows(view.find(table), ['DEMO-1'])
+  await selectIssue(view, 'DEMO-1')
   assert.equal(view.find({ role: 'button', text: 'Open →' }).props.variant, 'solid')
   assert.equal(view.find({ role: 'button', text: 'Open →' }).props.tone, 'accent')
   assert.equal(view.find({ role: 'button', text: 'Start →' }), null)
   await view.press({ role: 'button', text: 'Open →' })
   assert.deepEqual(calls(host, 'yt.workspace.open')[0].input, { workspaceId: 'ws-1' })
-  await view.selectRows(view.find(table), ['DEMO-2'])
+  await selectIssue(view, 'DEMO-2')
   assert.equal(view.find({ role: 'button', text: 'Start →' }).props.variant, 'outline')
   assert.equal(view.find({ role: 'button', text: 'Open →' }), null)
   assert.deepEqual(view.refusals, [])
@@ -242,28 +273,28 @@ test('open shown for linked issue', async () => {
 test('start action opens the start view', async () => {
   const host = mockHost({ requests: requests() })
   const view = await mount(panel, { host })
-  await view.selectRows(view.find(table), ['DEMO-2'])
+  await selectIssue(view, 'DEMO-2')
   await view.press({ role: 'button', text: 'Start →' })
-  assert.equal(view.find(table), null)
+  assert.equal(listOf(view), null)
   await view.unmount()
 })
 
 test('row actions are one row: open in browser, and a new workspace only when linked', async () => {
   const host = mockHost({ requests: requests({ 'yt.links': ok({ 'DEMO-1': 'ws-1' }) }) })
   const view = await mount(panel, { host })
-  await view.selectRows(view.find(table), ['DEMO-2'])
+  await selectIssue(view, 'DEMO-2')
   assert.equal(view.find({ role: 'button', label: 'More actions' }), null)
   assert.equal(view.find({ role: 'button', text: 'Start new workspace' }), null)
   const browser = view.find({ role: 'button', label: 'Open in browser' })
   assert.equal(browser.props.icon, 'open-external')
   await view.press({ role: 'button', label: 'Open in browser' })
   assert.deepEqual(host.callsOf('shell.openExternal').at(-1), { url: 'https://main.example.com/issue/DEMO-2' })
-  await view.selectRows(view.find(table), ['DEMO-1'])
+  await selectIssue(view, 'DEMO-1')
   assert.equal(view.find({ role: 'button', label: 'More actions' }), null)
   assert.ok(view.find({ role: 'button', text: 'Open →' }))
   assert.ok(view.find({ role: 'button', label: 'Open in browser' }))
   await view.press({ role: 'button', text: 'Start new workspace' })
-  assert.equal(view.find(table), null)
+  assert.equal(listOf(view), null)
   assert.deepEqual(view.refusals, [])
   await view.unmount()
 })
@@ -271,8 +302,8 @@ test('row actions are one row: open in browser, and a new workspace only when li
 test('row activation opens the detail view', async () => {
   const host = mockHost({ requests: requests() })
   const view = await mount(panel, { host })
-  await view.activateRow(view.find(table), 'DEMO-1')
-  assert.equal(view.find(table), null)
+  await openIssue(view, 'DEMO-1')
+  assert.equal(listOf(view), null)
   await view.unmount()
 })
 
@@ -282,10 +313,10 @@ test('the row action Open issue details opens the detail view of the selected is
   })
   const view = await mount(panel, { host })
   assert.equal(view.find({ role: 'button', label: 'Open issue details' }), null)
-  await view.selectRows(view.find(table), ['DEMO-2'])
+  await selectIssue(view, 'DEMO-2')
   assert.equal(view.find({ role: 'button', label: 'Open issue details' }).props.icon, 'file-text')
   await view.press({ role: 'button', label: 'Open issue details' })
-  assert.equal(view.find(table), null)
+  assert.equal(listOf(view), null)
   assert.deepEqual(calls(host, 'yt.issue.get')[0].input, { server: 'main', id: 'DEMO-2' })
   assert.deepEqual(view.refusals, [])
   await view.unmount()
@@ -297,9 +328,9 @@ test('load more stops at 500', async () => {
   })
   const view = await mount(panel, { host })
   assert.ok(view.find({ text: '900 issues' }))
-  for (let n = 0; n < 12; n++) if (view.find(table).props.hasMore) await view.loadMore(view.find(table))
-  assert.equal(view.rowsOf(view.find(table)).length, 500)
-  assert.equal(view.find(table).props.hasMore, false)
+  for (let n = 0; n < 12; n++) if (canLoadMore(view)) await loadMore(view)
+  assert.equal(rowsOf(view).length, 500)
+  assert.equal(canLoadMore(view), false)
   assert.ok(view.find({ text: 'Showing the first 500 issues. Refine the query.' }))
   const offsets = calls(host, 'yt.issues.search').map((c: any) => c.input.offset)
   assert.deepEqual(offsets, [0, 50, 100, 150, 200, 250, 300, 350, 400, 450])
@@ -381,13 +412,13 @@ test('failed env after a server switch clears the old server and retries the swi
     })
   })
   const view = await mount(panel, { host })
-  assert.equal(view.rowsOf(view.find(table)).length, 2)
+  assert.equal(rowsOf(view).length, 2)
   phase = 1
   const searches = calls(host, 'yt.issues.search').length
   await view.select({ label: 'Server' }, 'other')
   assert.ok(view.find({ type: 'Callout', tone: 'danger' }))
   assert.ok(view.find({ text: 'env down' }))
-  assert.equal(view.find(table), null)
+  assert.equal(listOf(view), null)
   assert.equal(view.find({ role: 'option', text: 'Mine' }), null)
   assert.equal(calls(host, 'yt.issues.search').length, searches)
   assert.ok(view.find({ text: 'Save the current query with ☆' }))
@@ -395,7 +426,7 @@ test('failed env after a server switch clears the old server and retries the swi
   await view.press({ role: 'button', text: 'Retry' })
   assert.equal(view.valueOf({ label: 'Query' }), 'project: OTHER')
   assert.deepEqual(calls(host, 'yt.issues.search').at(-1).input.server, 'other')
-  assert.deepEqual(view.rowsOf(view.find(table)), ['DEMO-1', 'DEMO-2'])
+  assert.deepEqual(rowsOf(view), ['DEMO-1', 'DEMO-2'])
   await view.unmount()
 })
 
@@ -403,9 +434,9 @@ test('count without a total shows a plus while more pages exist', async () => {
   const host = mockHost({ requests: requests({ 'yt.issues.search': (i: any) => page(i.offset + 1, 50, i.offset < 100) }) })
   const view = await mount(panel, { host })
   assert.ok(view.find({ text: '50+ issues' }))
-  await view.loadMore(view.find(table))
+  await loadMore(view)
   assert.ok(view.find({ text: '100+ issues' }))
-  await view.loadMore(view.find(table))
+  await loadMore(view)
   assert.ok(view.find({ text: '150 issues' }))
   await view.unmount()
 })
@@ -413,47 +444,50 @@ test('count without a total shows a plus while more pages exist', async () => {
 test('500 cap note appears from a full last page when the total is unknown, not for exactly 500', async () => {
   const unknown = mockHost({ requests: requests({ 'yt.issues.search': (i: any) => page(i.offset + 1, 50, true) }) })
   const view = await mount(panel, { host: unknown })
-  for (let n = 0; n < 12; n++) if (view.find(table).props.hasMore) await view.loadMore(view.find(table))
+  for (let n = 0; n < 12; n++) if (canLoadMore(view)) await loadMore(view)
   assert.ok(view.find({ text: '500+ issues' }) || view.find({ text: '500 issues' }))
   assert.ok(view.find({ text: 'Showing the first 500 issues. Refine the query.' }))
   await view.unmount()
   const exact = mockHost({ requests: requests({ 'yt.issues.search': (i: any) => page(i.offset + 1, 50, i.offset < 450, i.offset === 0 ? 500 : undefined) }) })
   const second = await mount(panel, { host: exact })
-  for (let n = 0; n < 12; n++) if (second.find(table).props.hasMore) await second.loadMore(second.find(table))
-  assert.equal(second.rowsOf(second.find(table)).length, 500)
+  for (let n = 0; n < 12; n++) if (canLoadMore(second)) await loadMore(second)
+  assert.equal(rowsOf(second).length, 500)
   assert.equal(second.find({ text: 'Showing the first 500 issues. Refine the query.' }), null)
   await second.unmount()
 })
 
-test('the table scrolls sideways instead of hiding columns that have values', async () => {
-  const host = mockHost({ requests: requests() })
+test('500 issues with every field still fit in one panel', async () => {
+  const saved = Array.from({ length: 200 }, (_, i) => ({ id: `s${i}`, name: `Search ${i}`, query: `q${i}` }))
+  const host = mockHost({ requests: requests({ 'yt.savedQueries': ok(saved), 'yt.issues.search': (i: any) => page(i.offset + 1, 50, true, i.offset === 0 ? 900 : undefined) }) })
   const view = await mount(panel, { host })
-  const columns = view.find(table).props.columns
-  assert.deepEqual(columns.map((c: any) => c.key), ['id', 'summary', 'field:state', 'field:priority', 'field:assignee', 'created', 'updated'])
-  assert.deepEqual(columns.map((c: any) => c.label), ['ID', 'Summary', 'State', 'Priority', 'Assignee', 'Created', 'Updated'])
-  assert.ok(columns.every((c: any) => c.hideBelow === undefined))
-  const outer = view.find({ type: 'Box', testId: 'table-scroll' })
-  const inner = view.find({ type: 'Box', testId: 'table-width' })
-  assert.equal(outer.props.scroll, 'x')
-  // 3 x 96 (ID, Created, Updated) + 144 (Summary) + 3 x 144 (custom fields) + 24
-  assert.equal(inner.props.minWidth, 888)
-  const within = (outer: any, node: any) => JSON.stringify(node.path).startsWith(JSON.stringify(outer.path).slice(0, -1))
-  assert.ok(within(outer, inner))
-  assert.ok(within(inner, view.find(table)))
+  for (let n = 0; n < 12; n++) if (canLoadMore(view)) await loadMore(view)
+  await selectIssue(view, 'DEMO-500')
+  await view.press({ testId: 'Saved searches:toggle' })
+  assert.equal(rowsOf(view).length, 500)
+  assert.deepEqual(view.refusals, [])
+  assert.deepEqual(view.errors, [])
   await view.unmount()
 })
 
-test('columns no loaded issue has a value for are left out, unless the list is sorted by them', async () => {
-  const bare = (n: number, fields: Record<string, string> = {}) => issue(n, { fields })
-  const host = mockHost({ requests: requests({ 'yt.issues.search': ok({ issues: [bare(1), bare(2, { 'field:priority': 'Major' })], hasMore: false, total: 2 }) }) })
-  const view = await mount(panel, { host })
-  assert.deepEqual(view.find(table).props.columns.map((c: any) => c.key), ['id', 'summary', 'field:priority', 'created', 'updated'])
-  // 3 x 96 + 144 + 144 + 24
-  assert.equal(view.find({ type: 'Box', testId: 'table-width' }).props.minWidth, 600)
-  // a query sorted by State keeps its column, so the sort shows
-  await view.type({ label: 'Query' }, 'for: me sort by: State asc', { replace: true, submit: true })
-  await view.settled()
-  assert.ok(view.find(table).props.columns.some((c: any) => c.key === 'field:state'))
+test('long lines are cut, so the id stays and 500 issues still fit', async () => {
+  const names = Array.from({ length: 9 }, (_, i) => `F${i}`)
+  const long = (n: number) => issue(n, { summary: 'Щ'.repeat(1500), fields: Object.fromEntries(names.map((name) => [`field:${name.toLowerCase()}`, 'Ж'.repeat(120)])) })
+  const answer = (i: any) => ok({ issues: Array.from({ length: 50 }, (_, k) => long(i.offset + k + 1)), hasMore: true, total: 900, columns: names, status: [] })
+  const view = await mount(panel, { host: mockHost({ requests: requests({ 'yt.issues.search': answer }) }) })
+  for (let n = 0; n < 12; n++) if (canLoadMore(view)) await loadMore(view)
+  assert.equal(rowsOf(view).length, 500)
+  const { title, description } = rowOf(view, 'DEMO-500').props
+  assert.deepEqual([title.length, description.length, description.slice(0, 13)], [300, 300, 'DEMO-500 · F0'])
+  assert.deepEqual([view.refusals, view.errors, view.warnings], [[], [], []])
+  await view.unmount()
+})
+
+test('a second status field that was asked for shows beside the badge', async () => {
+  const row = issue(1, { fields: { 'field:state': 'Open', 'field:stage': 'Review' } })
+  const answer = ok({ issues: [row], hasMore: false, total: 1, columns: ['State', 'Stage'], status: ['State', 'Stage'] })
+  const view = await mount(panel, { host: mockHost({ requests: requests({ 'yt.issues.search': answer }) }) })
+  assert.equal(rowOf(view, 'DEMO-1').props.description, 'DEMO-1 · Stage: Review')
+  assert.deepEqual(view.findAll({ type: 'Badge' }).map((b: any) => b.text), ['Open'])
   await view.unmount()
 })
 
@@ -472,17 +506,25 @@ test('a query left empty runs by itself; emptied and typed anew it does not', as
   await view.unmount()
 })
 
-test('the columns follow the answer: the fields the setting names, in its order, sorted by their field', async () => {
-  const rows = [issue(1, { fields: { 'field:fix versions': '2.0', 'field:state': 'Open' } })]
-  const host = mockHost({ requests: requests({ 'yt.issues.search': ok({ issues: rows, hasMore: false, total: 1, columns: ['Updated', 'Fix versions', 'State'] }) }) })
+test('a later page adds the status field its issues need', async () => {
+  const answer = (n: number, name: string) =>
+    ok({ issues: [issue(n, { state: { name }, fields: { [`field:${name.toLowerCase()}`]: name } })], hasMore: n < 3, total: 3, columns: [name, 'Updated'], status: [name] })
+  const host = mockHost({ requests: requests({ 'yt.issues.search': (i: any) => [answer(1, 'State'), answer(2, 'Stage'), answer(3, 'State')][i.offset] }) })
   const view = await mount(panel, { host })
-  const grid = view.find(table)
-  assert.deepEqual(grid.props.columns.map((c: any) => c.label), ['ID', 'Summary', 'Updated', 'Fix versions', 'State'])
-  // Created is not chosen, so it is not shown
-  assert.equal(grid.props.columns.some((c: any) => c.key === 'created'), false)
-  assert.equal(grid.props.rows[0].cells['field:fix versions'], '2.0')
-  await view.sort(grid, 'field:fix versions')
-  await view.settled()
+  await loadMore(view)
+  await loadMore(view)
+  assert.deepEqual(view.findAll({ type: 'Badge' }).map((b: any) => b.text), ['State', 'Stage', 'State'])
+  assert.deepEqual(rowsOf(view).map((id) => rowOf(view, id).props.description), ['DEMO-1', 'DEMO-2', 'DEMO-3'])
+  assert.deepEqual(view.find({ type: 'Select', label: 'Sort by' }).props.options.map((o: any) => o.label).slice(5), ['Stage', 'State'])
+  await view.unmount()
+})
+
+test('the fields follow the answer, in its order, and sort by their name', async () => {
+  const rows = [issue(1, { fields: { 'field:fix versions': '2.0', 'field:type': 'Bug' } })]
+  const host = mockHost({ requests: requests({ 'yt.issues.search': ok({ issues: rows, hasMore: false, total: 1, columns: ['Type', 'Fix versions'], status: [] }) }) })
+  const view = await mount(panel, { host })
+  assert.equal(rowOf(view, 'DEMO-1').props.description, 'DEMO-1 · Type: Bug · Fix versions: 2.0')
+  await view.select({ type: 'Select', label: 'Sort by' }, 'field:fix versions')
   assert.match(calls(host, 'yt.issues.search').at(-1).input.query, /sort by: \{Fix versions\} asc$/)
   await view.unmount()
 })

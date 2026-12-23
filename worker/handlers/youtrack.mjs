@@ -1,11 +1,13 @@
 /** Requests about servers, issues and saved queries (everything answered by the YouTrack CLI). */
 import { ok, fail, CODES } from '../result.mjs'
-import { customFields, parseColumns } from '../query.mjs'
+import { columnKey, customFields, effectiveQuery, parseColumns, parseSort, showsStatus, withStatus } from '../query.mjs'
 import { toValues, pickable, typed, TYPED, MAX_FIELD_NAME, MAX_VALUE_NAME, MAX_VALUES } from '../project-fields.mjs'
 import { toListedFields, toIssueRow, toIssueDetail, toComments, toLinks, toSavedQuery, toSavedQueries, toServers } from '../mapping.mjs'
 import { safeHandle, safePost, shortMessage, unexpected, hasId, invalid, ISSUE_ID, MAX_QUERY, MAX_NAME, MAX_COMMAND, MAX_NEW_COMMENT, MAX_SUMMARY, MAX_NEW_DESCRIPTION, isPlainUrl, normalizeUrl, settingString, capDetail, attempt, fallback, readSetting } from './common.mjs'
+import { locale, setLocale, tr } from '../i18n/index.mjs'
 
 const MAX_LIMIT = 50
+const MAX_LOCALE = 100
 /** A YouTrack project short name, as it starts an issue id. */
 export const PROJECT = /^[A-Za-z][A-Za-z0-9_]{0,63}$/
 /** A draft's opaque id, such as 3-41 (drafts have no readable id). */
@@ -28,9 +30,9 @@ const SAVED_SEARCH_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 /** The summary trimmed, or the reason it cannot be used. */
 function checkSummary(summary) {
   const text = typeof summary === 'string' ? summary.trim() : ''
-  if (!text) return { error: 'Enter a summary' }
-  if (/[\r\n]/.test(text)) return { error: 'A summary is one line' }
-  if (text.length > MAX_SUMMARY) return { error: `A summary is at most ${MAX_SUMMARY} characters` }
+  if (!text) return { error: tr('Enter a summary') }
+  if (/[\r\n]/.test(text)) return { error: tr('A summary is one line') }
+  if (text.length > MAX_SUMMARY) return { error: tr('A summary is at most {max} characters', { max: MAX_SUMMARY }) }
   return { text }
 }
 const MAX_WINDOW = 500
@@ -58,11 +60,19 @@ function capLinks(links) {
 }
 
 export function registerYoutrackHandlers(ctx) {
-  const { orca, orcaCli, state, links, launches, resolveServer } = ctx
+  const { orca, orcaCli, state, links, launches, resolveServer, serverFields } = ctx
   const handle = (name, fn) => safeHandle(orca, name, fn)
 
-  handle('yt.env', async () => {
-    const defaultQuery = settingString(await readSetting(orca, 'defaultQuery'), '')
+  handle('yt.env', async (input) => {
+    // Only a panel is told Orca's language; it is kept for the status bar and notifications.
+    const before = locale()
+    if (typeof input?.locale === 'string' && input.locale.length <= MAX_LOCALE) setLocale(input.locale)
+    if (locale() !== before) {
+      await fallback(() => state.setLocale(locale()), null)
+      ctx.onLocale?.()
+    }
+    serverFields.clear()
+    const defaultQuery = effectiveQuery(settingString(await readSetting(orca, 'defaultQuery'), ''))
     const base = { orcaCli: { found: orcaCli != null }, query: defaultQuery, defaultQuery }
     const notFound = () => ok({ cli: { found: false }, servers: [], server: null, ...base })
     await ctx.refreshYoutrack()
@@ -83,7 +93,7 @@ export function registerYoutrackHandlers(ctx) {
     const cli = { found: true }
     if (version.ok) cli.version = version.data
     const server = chosen ? chosen.alias : null
-    return ok({ ...base, cli, servers, server, query: server ? await fallback(() => state.getQuery(server, defaultQuery), defaultQuery) : defaultQuery })
+    return ok({ ...base, cli, servers, server, query: server ? effectiveQuery(await fallback(() => state.getQuery(server, defaultQuery), defaultQuery)) : defaultQuery })
   })
 
   handle('yt.setServer', async ({ server }) => {
@@ -101,28 +111,41 @@ export function registerYoutrackHandlers(ctx) {
     return ok({})
   })
 
-  handle('yt.issues.search', async ({ server, query, offset, limit }) => {
-    if (typeof query !== 'string' || query.length > MAX_QUERY) return invalid('Invalid query')
+  handle('yt.issues.search', async ({ server, query: typed, offset, limit }) => {
+    if (typeof typed !== 'string' || typed.length > MAX_QUERY) return invalid('Invalid query')
+    const query = effectiveQuery(typed)
     if (!Number.isInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1) return invalid('Invalid paging')
     const s = await resolveServer(server)
     if (!s.ok) return s
     const room = MAX_WINDOW - offset
     if (room <= 0) return ok({ issues: [], hasMore: false })
     const size = Math.min(limit, MAX_LIMIT, room)
-    const columns = parseColumns(await readSetting(orca, 'columns'))
-    const fields = customFields(columns)
-    // The count is optional: without it the panel shows "N+ issues".
-    const [list, count] = await Promise.all([
+    const names = parseColumns(await readSetting(orca, 'columns'))
+    // The count is optional: without it the panel shows "N+ issues". It does not wait for the status fields.
+    const counting = offset === 0 ? attempt(() => ctx.youtrack.countIssues(s.data.alias, query)) : null
+    const status = showsStatus(names) ? await serverFields.status(s.data.alias) : []
+    const fields = customFields(withStatus(names, status))
+    const [list, count, labels] = await Promise.all([
       ctx.youtrack.listIssues(s.data.alias, query, offset, Math.min(size + 1, room), fields),
-      offset === 0 ? attempt(() => ctx.youtrack.countIssues(s.data.alias, query)) : Promise.resolve(null)
+      counting,
+      serverFields.labels(s.data.alias, fields)
     ])
     if (!list.ok) return list
     if (!Array.isArray(list.data)) return unexpected()
-    const data = {
-      issues: unique(list.data.slice(0, size).filter(hasId)).map((r) => toIssueRow(r, s.data.url, fields)),
-      hasMore: list.data.length > size,
-      columns
+    const issues = unique(list.data.slice(0, size).filter(hasId)).map((r) => toIssueRow(r, s.data.url, fields, status))
+    // The status of an issue is the first of these fields it has filled; the others are not columns,
+    // except the one the list is sorted by.
+    const used = new Set(issues.map((issue) => status.find((name) => issue.fields?.[columnKey(name)])))
+    const sorted = parseSort(query)?.column
+    const shown = status.filter((name) => used.has(name) || columnKey(name) === sorted)
+    const statusColumns = shown.length ? shown : status.slice(0, 1)
+    // A second status field an issue has filled is told only when it was asked for.
+    const asked = new Set([...names.map(columnKey), sorted])
+    for (const { fields: texts = {} } of issues) {
+      const filled = status.map(columnKey).filter((key) => texts[key])
+      for (const key of filled.slice(1)) if (!asked.has(key)) delete texts[key]
     }
+    const data = { issues, hasMore: list.data.length > size, columns: withStatus(names, statusColumns), status: statusColumns, labels }
     if (count?.ok) data.total = count.data
     return ok(data)
   })
@@ -140,11 +163,11 @@ export function registerYoutrackHandlers(ctx) {
     if (!hasId(view.data)) return unexpected()
     // The issue is shown without its comments or links when only they fail; the panel can load comments again.
     const loaded = comments.ok && Array.isArray(comments.data)
-    const issue = toIssueDetail(view.data, loaded ? comments.data : null, s.data.url)
+    const issue = toIssueDetail(view.data, loaded ? comments.data : null, s.data.url, await serverFields.status(s.data.alias))
     if (links.ok && Array.isArray(links.data)) issue.links = capLinks(toLinks(links.data))
-    else issue.linksError = LINKS_FAILED
+    else issue.linksError = tr(LINKS_FAILED)
     const detail = capDetail(issue)
-    return ok(loaded ? detail : { ...detail, commentsError: COMMENTS_FAILED })
+    return ok(loaded ? detail : { ...detail, commentsError: tr(COMMENTS_FAILED) })
   })
 
   handle('yt.issue.comments', async ({ server, id }) => {
@@ -165,8 +188,8 @@ export function registerYoutrackHandlers(ctx) {
   handle('yt.issue.command', async ({ server, id, command }) => {
     if (typeof id !== 'string' || !ISSUE_ID.test(id)) return invalid('Invalid issue id')
     const text = typeof command === 'string' ? command.trim() : ''
-    if (!text) return invalid('Enter a command')
-    if (text.length > MAX_COMMAND) return invalid(`A command is at most ${MAX_COMMAND} characters`)
+    if (!text) return invalid(tr('Enter a command'))
+    if (text.length > MAX_COMMAND) return invalid(tr('A command is at most {max} characters', { max: MAX_COMMAND }))
     const s = await resolveServer(server)
     if (!s.ok) return s
     const r = await ctx.youtrack.applyCommand(s.data.alias, id, text)
@@ -176,8 +199,8 @@ export function registerYoutrackHandlers(ctx) {
   handle('yt.issue.comment', async ({ server, id, text }) => {
     if (typeof id !== 'string' || !ISSUE_ID.test(id)) return invalid('Invalid issue id')
     const body = typeof text === 'string' ? text.trim() : ''
-    if (!body) return invalid('Enter a comment')
-    if (body.length > MAX_NEW_COMMENT) return invalid(`A comment is at most ${MAX_NEW_COMMENT} characters`)
+    if (!body) return invalid(tr('Enter a comment'))
+    if (body.length > MAX_NEW_COMMENT) return invalid(tr('A comment is at most {max} characters', { max: MAX_NEW_COMMENT }))
     const s = await resolveServer(server)
     if (!s.ok) return s
     const r = await ctx.youtrack.addComment(s.data.alias, id, body)
@@ -196,7 +219,7 @@ export function registerYoutrackHandlers(ctx) {
 
   // Writes skill files into the coding agents' folders: runs only when the button is pressed.
   handle('yt.skill.install', async () => {
-    if (!ctx.youtrack) return fail(CODES.CLI_NOT_FOUND, 'The YouTrack CLI was not found.')
+    if (!ctx.youtrack) return fail(CODES.CLI_NOT_FOUND, tr('The YouTrack CLI was not found.'))
     return ctx.youtrack.updateSkill()
   })
 
@@ -205,8 +228,8 @@ export function registerYoutrackHandlers(ctx) {
   handle('yt.cli.update.skip', ({ version }) => ctx.cliUpdates.skip(version))
   // The upgrade can take minutes, longer than a panel request may wait: its outcome is posted.
   handle('yt.cli.upgrade', async () => {
-    if (!ctx.youtrack) return fail(CODES.CLI_NOT_FOUND, 'The YouTrack CLI was not found.')
-    if (ctx.cliUpdates.upgrading()) return invalid('The YouTrack CLI is already being updated.')
+    if (!ctx.youtrack) return fail(CODES.CLI_NOT_FOUND, tr('The YouTrack CLI was not found.'))
+    if (ctx.cliUpdates.upgrading()) return invalid(tr('The YouTrack CLI is already being updated.'))
     ctx.cliUpdates
       .upgrade()
       .catch((e) => fail(CODES.UNKNOWN, e instanceof Error ? e.message : String(e)))
@@ -231,10 +254,10 @@ export function registerYoutrackHandlers(ctx) {
 
   /** Checks a value typed into a field: one line of text, a whole number, or a period such as `1w 2d 3h 30m`. */
   function checkTyped(field, value) {
-    if (value === null) return field.required ? invalid(`${field.name} cannot be empty`) : ok(field)
+    if (value === null) return field.required ? invalid(tr('{name} cannot be empty', { name: field.name })) : ok(field)
     if (typeof value !== 'string' || !value.trim() || value.length > MAX_TYPED || /[\r\n]/.test(value)) return invalid('Invalid value')
-    if (field.kind === 'integer' && !WHOLE.test(value)) return invalid(`${field.name} takes a whole number`)
-    if (field.kind === 'period' && !PERIOD.test(value)) return invalid(`${field.name} takes a period such as 1w 2d 3h 30m`)
+    if (field.kind === 'integer' && !WHOLE.test(value)) return invalid(tr('{name} takes a whole number', { name: field.name }))
+    if (field.kind === 'period' && !PERIOD.test(value)) return invalid(tr('{name} takes a period such as 1w 2d 3h 30m', { name: field.name }))
     return ok(field)
   }
 
@@ -242,12 +265,12 @@ export function registerYoutrackHandlers(ctx) {
   async function checkValue(alias, id, fields, name, value) {
     const field = fields.find((f) => f.name === name)
     if (field && typed(field)) return checkTyped(field, value)
-    if (!field || !pickable(field)) return invalid(`${name} cannot be changed here. Use a command.`)
-    if (value === null) return field.required ? invalid(`${name} cannot be empty`) : ok(field)
+    if (!field || !pickable(field)) return invalid(tr('{name} cannot be changed here. Use a command.', { name }))
+    if (value === null) return field.required ? invalid(tr('{name} cannot be empty', { name })) : ok(field)
     if (typeof value !== 'string' || !value || value.length > MAX_VALUE_NAME) return invalid('Invalid value')
     const values = await ctx.youtrack.fieldValues(alias, id, name)
     if (!values.ok) return values
-    return toValues(values.data, MAX_VALUES).values.some((v) => v.name === value) ? ok(field) : invalid(`${value} is not a value of ${name}`)
+    return toValues(values.data, MAX_VALUES).values.some((v) => v.name === value) ? ok(field) : invalid(tr('{value} is not a value of {name}', { value, name }))
   }
 
   handle('yt.issue.fieldValues', async ({ server, id, field }) => {
@@ -293,7 +316,7 @@ export function registerYoutrackHandlers(ctx) {
       await fallback(() => ctx.drafts.forget(alias, stored), null)
     }
     const made = await ctx.youtrack.draftCreate(alias, project)
-    if (!made.ok) return made.error.code === CODES.FORBIDDEN ? fail(CODES.FORBIDDEN, `You cannot create issues in ${project}.`) : made
+    if (!made.ok) return made.error.code === CODES.FORBIDDEN ? fail(CODES.FORBIDDEN, tr('You cannot create issues in {project}.', { project })) : made
     await fallback(() => ctx.drafts.set(alias, project, made.data.id), null)
     const fields = await fieldsOf(alias, made.data.id)
     return fields.ok ? ok({ draftId: made.data.id, fields: fields.data }) : fields
@@ -304,20 +327,20 @@ export function registerYoutrackHandlers(ctx) {
     if (typeof draftId !== 'string' || !DRAFT_ID.test(draftId)) return invalid('Invalid draft')
     const checked = checkSummary(summary)
     if (checked.error) return invalid(checked.error)
-    if (typeof description !== 'string' || description.length > MAX_NEW_DESCRIPTION) return invalid(`A description is at most ${MAX_NEW_DESCRIPTION} characters`)
+    if (typeof description !== 'string' || description.length > MAX_NEW_DESCRIPTION) return invalid(tr('A description is at most {max} characters', { max: MAX_NEW_DESCRIPTION }))
     if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return invalid('Invalid fields')
     const entries = Object.entries(fields)
-    if (entries.length > MAX_NEW_FIELDS) return invalid(`At most ${MAX_NEW_FIELDS} fields can be set`)
+    if (entries.length > MAX_NEW_FIELDS) return invalid(tr('At most {max} fields can be set', { max: MAX_NEW_FIELDS }))
     const s = await resolveServer(server)
     if (!s.ok) return s
     const alias = s.data.alias
-    if (!(await fallback(() => ctx.drafts.has(alias, draftId), false))) return fail(CODES.NOT_FOUND, 'This form is out of date. Open New issue again.')
+    if (!(await fallback(() => ctx.drafts.has(alias, draftId), false))) return fail(CODES.NOT_FOUND, tr('This form is out of date. Open New issue again.'))
     if (entries.length > 0) {
       const known = await fieldsOf(alias, draftId)
       if (!known.ok) return known
       for (const [name, value] of entries) {
         // The new-issue form offers only fields set from a list.
-        if (known.data.some((f) => f.name === name && typed(f))) return invalid(`${name} cannot be set here. Set it after creating the issue.`)
+        if (known.data.some((f) => f.name === name && typed(f))) return invalid(tr('{name} cannot be set here. Set it after creating the issue.', { name }))
         const v = await checkValue(alias, draftId, known.data, name, value)
         if (!v.ok) return v
       }
@@ -343,7 +366,7 @@ export function registerYoutrackHandlers(ctx) {
 
   handle('yt.issue.update', async ({ server, id, summary, description }) => {
     if (typeof id !== 'string' || !ISSUE_ID.test(id)) return invalid('Invalid issue id')
-    if (summary === undefined && description === undefined) return invalid('Nothing to change')
+    if (summary === undefined && description === undefined) return invalid(tr('Nothing to change'))
     const change = {}
     if (summary !== undefined) {
       const checked = checkSummary(summary)
@@ -352,7 +375,7 @@ export function registerYoutrackHandlers(ctx) {
     }
     if (description !== undefined) {
       if (typeof description !== 'string') return invalid('Invalid description')
-      if (description.length > MAX_NEW_DESCRIPTION) return invalid(`A description is at most ${MAX_NEW_DESCRIPTION} characters`)
+      if (description.length > MAX_NEW_DESCRIPTION) return invalid(tr('A description is at most {max} characters', { max: MAX_NEW_DESCRIPTION }))
       change.description = description
     }
     const s = await resolveServer(server)
@@ -375,7 +398,7 @@ export function registerYoutrackHandlers(ctx) {
   })
 
   handle('yt.quickViews.set', async ({ server, ids }) => {
-    if (!Array.isArray(ids) || ids.length > MAX_QUICK_VIEWS) return invalid(`Up to ${MAX_QUICK_VIEWS} saved searches can be quick views`)
+    if (!Array.isArray(ids) || ids.length > MAX_QUICK_VIEWS) return invalid(tr('Up to {max} saved searches can be quick views', { max: MAX_QUICK_VIEWS }))
     if (!ids.every((id) => typeof id === 'string' && SAVED_SEARCH_ID.test(id))) return invalid('Invalid saved search')
     const s = await resolveServer(server)
     if (!s.ok) return s
@@ -385,7 +408,7 @@ export function registerYoutrackHandlers(ctx) {
 
   handle('yt.savedQueries.create', async ({ server, name, query }) => {
     const n = typeof name === 'string' ? name.trim() : ''
-    if (!n || n.length > MAX_NAME) return invalid(`Name must be 1 to ${MAX_NAME} characters`)
+    if (!n || n.length > MAX_NAME) return invalid(tr('Name must be 1 to {max} characters', { max: MAX_NAME }))
     if (typeof query !== 'string' || !query.trim() || query.length > MAX_QUERY) return invalid('Invalid query')
     const s = await resolveServer(server)
     if (!s.ok) return s
@@ -394,8 +417,8 @@ export function registerYoutrackHandlers(ctx) {
   })
 
   handle('yt.servers.add', async ({ url }) => {
-    if (!isPlainUrl(url)) return invalid('Enter a server address like https://youtrack.example.com')
-    if (!ctx.youtrack) return fail(CODES.CLI_NOT_FOUND, 'The YouTrack CLI was not found.')
+    if (!isPlainUrl(url)) return invalid(tr('Enter a server address like https://youtrack.example.com'))
+    if (!ctx.youtrack) return fail(CODES.CLI_NOT_FOUND, tr('The YouTrack CLI was not found.'))
     login(url)
       .catch((e) => fail(CODES.UNKNOWN, e instanceof Error ? e.message : String(e)))
       .then((result) => safePost(orca, 'yt.servers.added', result))
@@ -404,8 +427,8 @@ export function registerYoutrackHandlers(ctx) {
 
   // Signs the CLI out of the server: run only after the person confirmed it in the panel.
   handle('yt.servers.remove', async ({ server }) => {
-    if (typeof server !== 'string' || !server) return invalid('Unknown server')
-    if (!ctx.youtrack) return fail(CODES.CLI_NOT_FOUND, 'The YouTrack CLI was not found.')
+    if (typeof server !== 'string' || !server) return invalid(tr('Unknown server'))
+    if (!ctx.youtrack) return fail(CODES.CLI_NOT_FOUND, tr('The YouTrack CLI was not found.'))
     const inst = await ctx.youtrack.instances()
     if (!inst.ok) return inst
     const warnings = []
@@ -414,7 +437,7 @@ export function registerYoutrackHandlers(ctx) {
     if (toServers(inst.data).some((s) => s.alias === server)) {
       const r = await ctx.youtrack.deleteInstance(server)
       if (!r.ok) return r
-      if (typeof r.data?.warning === 'string' && r.data.warning) warnings.push(`${TOKEN_KEPT} ${r.data.warning}`)
+      if (typeof r.data?.warning === 'string' && r.data.warning) warnings.push(`${tr(TOKEN_KEPT)} ${r.data.warning}`)
     }
     // Each store is cleared on its own; a failure only warns.
     const cleared = await Promise.all(
@@ -422,7 +445,7 @@ export function registerYoutrackHandlers(ctx) {
         fallback(async () => (await fn(), true), false)
       )
     )
-    if (!cleared.every(Boolean)) warnings.push(NOT_FORGOTTEN)
+    if (!cleared.every(Boolean)) warnings.push(tr(NOT_FORGOTTEN))
     return ok(warnings.length ? { warning: shortMessage(warnings.join(' ')) } : {})
   })
 
@@ -433,6 +456,6 @@ export function registerYoutrackHandlers(ctx) {
     const inst = await ctx.youtrack.instances()
     if (!inst.ok) return inst
     const found = toServers(inst.data).find((i) => normalizeUrl(i.url) === normalizeUrl(url))
-    return found ? ok({ alias: found.alias }) : fail(CODES.UNKNOWN, 'The server was added, but it is missing from the CLI list.')
+    return found ? ok({ alias: found.alias }) : fail(CODES.UNKNOWN, tr('The server was added, but it is missing from the CLI list.'))
   }
 }

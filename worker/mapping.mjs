@@ -4,7 +4,7 @@
 import { columnKey } from './query.mjs'
 import { toFieldMeta, toListedMeta, typed } from './project-fields.mjs'
 
-/** @typedef {{ name: string, color?: string }} Value */
+/** `label`: the name in the account's language. @typedef {{ name: string, label?: string, tone?: 'danger' | 'warning' | 'success' }} Value */
 /** @typedef {{ login: string, fullName: string }} User */
 /** @typedef {{ id: string, author: User, created: number, textMd: string }} Comment */
 /** @typedef {{ id: string, summary: string, state?: Value, priority?: Value, assignee?: User, created: number, updated: number, resolved: boolean, url: string }} IssueRow */
@@ -18,12 +18,39 @@ function fieldValue(raw, name) {
   return f?.value ?? null
 }
 
+/**
+ * Orca draws tones, not colors: red, orange to yellow, and green values get theirs; gray, white, blue and
+ * purple ones none. @param {any} color such as `#FED277` or `#fff`
+ */
+export function toneOf(color) {
+  const hex = /^#(?:([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})|([0-9a-f])([0-9a-f])([0-9a-f]))$/i.exec(typeof color === 'string' ? color : '')
+  if (!hex) return undefined
+  const [r, g, b] = hex[1] ? hex.slice(1, 4).map((x) => parseInt(x, 16)) : hex.slice(4).map((x) => parseInt(x + x, 16))
+  const max = Math.max(r, g, b)
+  const range = max - Math.min(r, g, b)
+  if (range < 24) return undefined
+  /** 0 red, 1 yellow, 2 green, 3 cyan, 4 blue, 5 magenta. */
+  const hue = max === r ? ((g - b) / range + 6) % 6 : max === g ? (b - r) / range + 2 : (r - g) / range + 4
+  if (hue < 0.25 || hue > 5.4) return 'danger'
+  return hue < 1.1 ? 'warning' : hue < 2.75 ? 'success' : undefined
+}
+
+const STATE_TYPES = new Set(['StateIssueCustomField', 'StateMachineIssueCustomField'])
+
+/** The value of the first filled status field, else of State, else of the first filled field of the state type. @param {any} raw @param {string[]} status */
+function stateValue(raw, status) {
+  const fields = Array.isArray(raw?.customFields) ? raw.customFields : []
+  return [...status, 'State'].map((name) => fieldValue(raw, name)).find((v) => v != null) ?? fields.find((f) => STATE_TYPES.has(f?.$type) && f.value != null)?.value
+}
+
 /** @param {any} v @returns {Value | undefined} */
 function toValue(v) {
   if (v == null || typeof v.name !== 'string') return undefined
   /** @type {Value} */
   const out = { name: v.name }
-  if (typeof v.color === 'string') out.color = v.color
+  if (typeof v.localizedName === 'string' && v.localizedName && v.localizedName !== v.name) out.label = v.localizedName
+  const tone = toneOf(v.color?.background)
+  if (tone) out.tone = tone
   return out
 }
 
@@ -53,8 +80,9 @@ const MAX_CELL = 120
  * @param {any} raw
  * @param {string} baseUrl
  * @param {string[]} [columns] custom fields to show as columns; each becomes `fields[columnKey(name)]`
+ * @param {string[]} [status] the fields the server keeps the status in
  */
-export function toIssueRow(raw, baseUrl, columns) {
+export function toIssueRow(raw, baseUrl, columns, status = []) {
   const id = text(raw?.idReadable)
   /** @type {IssueRow} */
   const row = {
@@ -65,7 +93,7 @@ export function toIssueRow(raw, baseUrl, columns) {
     resolved: raw?.resolved != null,
     url: issueUrl(baseUrl, id)
   }
-  const state = toValue(fieldValue(raw, 'State'))
+  const state = toValue(stateValue(raw, status))
   if (state) row.state = state
   const priority = toValue(fieldValue(raw, 'Priority'))
   if (priority) row.priority = priority
@@ -108,7 +136,7 @@ function fieldText(v, type) {
     return shown.join(', ')
   }
   if (typeof v === 'object') {
-    for (const key of ['presentation', 'text', 'fullName', 'name', 'login']) {
+    for (const key of ['presentation', 'text', 'fullName', 'localizedName', 'name', 'login']) {
       if (typeof v[key] === 'string' && v[key] !== '') return v[key]
     }
     return ['presentation', 'text', 'fullName', 'name', 'login'].some((key) => typeof v[key] === 'string') ? '' : null
@@ -138,7 +166,8 @@ function toField(f) {
   } catch {
     shown = null
   }
-  const meta = toFieldMeta(f)
+  const localized = f.projectCustomField?.field?.localizedName
+  const meta = { ...(typeof localized === 'string' && localized && localized !== f.name ? { label: localized } : {}), ...toFieldMeta(f) }
   if (shown === null) return { name: f.name, value: NOT_AVAILABLE, ...meta }
   return shownField(f.name, shown, f.projectCustomField?.emptyFieldText, meta)
 }
@@ -194,13 +223,14 @@ export function toComments(rawComments) {
  * @param {any} rawView `issue view --json`
  * @param {any[] | null} rawComments `issue comment list --json`, or null
  * @param {string} baseUrl
+ * @param {string[]} [status] the fields the server keeps the status in
  * @returns {IssueDetail}
  */
-export function toIssueDetail(rawView, rawComments, baseUrl) {
+export function toIssueDetail(rawView, rawComments, baseUrl, status) {
   const comments = toComments(rawComments)
   /** @type {IssueDetail} */
   const detail = {
-    ...toIssueRow(rawView, baseUrl),
+    ...toIssueRow(rawView, baseUrl, undefined, status),
     fields: toFields(rawView),
     project: {
       shortName: text(rawView.project?.shortName),

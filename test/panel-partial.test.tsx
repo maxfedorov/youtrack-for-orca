@@ -1,5 +1,6 @@
 import { assert, mount, mockHost, test } from 'orca/testing'
 import * as panel from '../src/panel'
+import { openIssue, rowOf, rowsOf, selectIssue } from './list'
 import { optionsOf, shown } from './combo'
 
 const ok = <T,>(data: T) => ({ ok: true as const, data })
@@ -45,15 +46,14 @@ function requests(over: Record<string, unknown> = {}) {
   }
 }
 const calls = (host: any, name: string) => host.callsOf('plugin.request').filter((c: any) => c.name === name)
-const table = { type: 'Table' }
 const danger = (view: any) => view.findAll({ type: 'Callout' }).filter((c: any) => c.props.tone === 'danger')
 const clean = (view: any) => {
   assert.deepEqual(view.refusals, [])
   assert.deepEqual(view.errors, [])
 }
-const openIssue = async (host: any, id = 'DEMO-1') => {
+const mountIssue = async (host: any, id = 'DEMO-1') => {
   const view = await mount(panel, { host })
-  await view.activateRow(view.find(table), id)
+  await openIssue(view, id)
   return view
 }
 
@@ -72,7 +72,7 @@ test('an issue whose comments failed shows the issue, a comments note and a Retr
       'yt.issue.comments': () => (n++ === 0 ? fail('NETWORK', 'Cannot reach the server') : ok({ comments: [COMMENT] }))
     })
   })
-  const view = await openIssue(host)
+  const view = await mountIssue(host)
   clean(view)
   assert.ok(view.find({ type: 'Heading', text: 'Issue 1' }))
   assert.equal(view.find({ type: 'Markdown' }).props.content, 'Description of issue 1')
@@ -96,7 +96,7 @@ test('an issue whose comments failed shows the issue, a comments note and a Retr
 test('a field of an unexpected shape is n/a and the rest of the issue is shown', async () => {
   const fields = [{ name: 'State', value: 'Open' }, { name: 'Odd', value: { x: 1 } }, { value: 'no name' }, null, { name: 'Estimation', value: '2h' }]
   const host = mockHost({ requests: requests({ 'yt.issue.get': ok(detail(1, { fields })) }) })
-  const view = await openIssue(host)
+  const view = await mountIssue(host)
   clean(view)
   assert.equal(danger(view).length, 0)
   assert.deepEqual(fieldPairs(view), [
@@ -112,7 +112,7 @@ test('fields, description or comments of an unexpected shape do not hide the iss
   const host = mockHost({
     requests: requests({ 'yt.issue.get': ok(detail(1, { fields: 'x', descriptionMd: 5, comments: [COMMENT, null, { id: 'c3' }, odd] })) })
   })
-  const view = await openIssue(host)
+  const view = await mountIssue(host)
   clean(view)
   assert.ok(view.find({ type: 'Heading', text: 'Issue 1' }))
   assert.deepEqual(fieldPairs(view), [])
@@ -125,7 +125,7 @@ test('fields, description or comments of an unexpected shape do not hide the iss
 
 test('comments that are not a list are reported as not loaded, with Retry', async () => {
   const host = mockHost({ requests: requests({ 'yt.issue.get': ok(detail(1, { comments: 'x' })) }) })
-  const view = await openIssue(host)
+  const view = await mountIssue(host)
   clean(view)
   assert.ok(view.find({ type: 'Heading', text: 'Issue 1' }))
   assert.ok(view.find({ text: 'Comments could not be loaded.' }))
@@ -136,7 +136,7 @@ test('comments that are not a list are reported as not loaded, with Retry', asyn
 
 test('an issue answer without an id is still a whole-card error', async () => {
   const host = mockHost({ requests: requests({ 'yt.issue.get': ok({ ...detail(1), id: 5 }) }) })
-  const view = await openIssue(host)
+  const view = await mountIssue(host)
   clean(view)
   assert.equal(danger(view).length, 1)
   assert.ok(view.find({ role: 'button', text: 'Retry' }))
@@ -157,16 +157,13 @@ test('a malformed issue row is skipped or shown with n/a cells, the rest of the 
   const view = await mount(panel, { host })
   clean(view)
   assert.equal(danger(view).length, 0)
-  const grid = view.find(table)
-  assert.deepEqual(view.rowsOf(grid), ['DEMO-1', 'DEMO-3', 'DEMO-4'])
-  const odd = grid.props.rows.find((r: any) => r.key === 'DEMO-3').cells
-  assert.equal(odd.summary, 'n/a')
-  // a field value of an unexpected shape is left empty; the others stay
-  assert.equal(odd['field:state'], null)
-  assert.equal(odd.created, 'n/a')
-  assert.equal(odd['field:priority'], 'Major')
+  assert.deepEqual(rowsOf(view), ['DEMO-1', 'DEMO-3', 'DEMO-4'])
+  const odd = rowOf(view, 'DEMO-3')
+  assert.equal(odd.props.title, 'n/a')
+  // a field value of an unexpected shape and an unreadable time are left out; the others stay
+  assert.equal(odd.props.description, 'DEMO-3')
   assert.ok(view.find({ text: '3 issues' }))
-  await view.activateRow(grid, 'DEMO-4')
+  await openIssue(view, 'DEMO-4')
   assert.ok(view.find({ type: 'Heading', text: 'Issue 4' }))
   await view.unmount()
 })
@@ -179,7 +176,7 @@ test('saved searches that fail show a note and a reload, and search still works'
   const view = await mount(panel, { host })
   clean(view)
   assert.equal(danger(view).length, 0)
-  assert.deepEqual(view.rowsOf(view.find(table)), ['DEMO-1', 'DEMO-2'])
+  assert.deepEqual(rowsOf(view), ['DEMO-1', 'DEMO-2'])
   assert.equal(shown(view, 'Saved searches'), 'Saved searches unavailable')
   assert.ok(view.find({ text: 'Saved searches could not be loaded.' }))
   assert.equal(view.find({ text: 'Save the current query with ☆' }), null)
@@ -198,9 +195,9 @@ test('workspace links that fail leave out Open buttons with a small note and a r
   const view = await mount(panel, { host })
   clean(view)
   assert.equal(danger(view).length, 0)
-  assert.deepEqual(view.rowsOf(view.find(table)), ['DEMO-1', 'DEMO-2'])
+  assert.deepEqual(rowsOf(view), ['DEMO-1', 'DEMO-2'])
   assert.ok(view.find({ text: 'Workspace links could not be loaded.' }))
-  await view.selectRows(view.find(table), ['DEMO-1'])
+  await selectIssue(view, 'DEMO-1')
   assert.equal(view.find({ role: 'button', text: 'Open →' }), null)
   await view.press({ role: 'button', label: 'Reload workspace links' })
   assert.equal(view.find({ text: 'Workspace links could not be loaded.' }), null)
@@ -212,13 +209,13 @@ test('a search without a count shows the rows and a plus count', async () => {
   const host = mockHost({ requests: requests({ 'yt.issues.search': ok({ issues: [issue(1), issue(2)], hasMore: true }) }) })
   const view = await mount(panel, { host })
   clean(view)
-  assert.deepEqual(view.rowsOf(view.find(table)), ['DEMO-1', 'DEMO-2'])
+  assert.deepEqual(rowsOf(view), ['DEMO-1', 'DEMO-2'])
   assert.ok(view.find({ text: '2+ issues' }))
   await view.unmount()
 })
 
 const openStart = async (host: any) => {
-  const view = await openIssue(host)
+  const view = await mountIssue(host)
   await view.press({ role: 'button', text: 'Start →' })
   return view
 }
@@ -315,7 +312,7 @@ test('an environment with odd parts keeps the servers it can read', async () => 
   clean(view)
   assert.equal(danger(view).length, 0)
   assert.deepEqual(view.find({ type: 'Select', label: 'Server' }).props.options, [{ value: 'main', label: 'main' }])
-  assert.deepEqual(view.rowsOf(view.find(table)), ['DEMO-1', 'DEMO-2'])
+  assert.deepEqual(rowsOf(view), ['DEMO-1', 'DEMO-2'])
   assert.equal(calls(host, 'yt.issues.search')[0].input.query, 'for: me')
   await view.unmount()
 })
@@ -332,7 +329,7 @@ test('odd saved searches and links are left out, the others are offered', async 
   assert.deepEqual(await optionsOf(view, 'Saved searches'), [{ value: 's1', label: 'Mine' }])
   assert.equal(view.find({ text: 'Saved searches could not be loaded.' }), null)
   assert.equal(view.find({ text: 'Workspace links could not be loaded.' }), null)
-  await view.selectRows(view.find(table), ['DEMO-1'])
+  await selectIssue(view, 'DEMO-1')
   assert.ok(view.find({ role: 'button', text: 'Open →' }))
   await view.unmount()
 })

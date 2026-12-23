@@ -1,5 +1,6 @@
 import { assert, mount, mockHost, test } from 'orca/testing'
 import * as panel from '../src/panel'
+import { listOf, openIssue } from './list'
 import { optionsOf, pick, shown } from './combo'
 
 const ok = <T,>(data: T) => ({ ok: true as const, data })
@@ -40,7 +41,7 @@ const calls = (host: any, name: string) => host.callsOf('plugin.request').filter
 const promptOf = (view: any) => view.find({ type: 'Textarea', label: 'Prompt' }).props.value
 const openStart = async (host: any) => {
   const view = await mount(panel, { host })
-  await view.activateRow(view.find({ type: 'Table' }), 'DEMO-1')
+  await openIssue(view, 'DEMO-1')
   await view.press({ role: 'button', text: 'Start →' })
   return view
 }
@@ -115,6 +116,7 @@ function settingsHost(over: Record<string, unknown> = {}) {
       'yt.templates.delete': (i: any) => ((state.templates = state.templates.filter((t) => t.id !== i.id)), answer()),
       'yt.templates.setDefault': (i: any) => ((state.defaultId = i.id), answer()),
       'yt.templates.restore': () => ((state.templates = [...state.templates, { id: 'plan', name: 'Review and plan (no code changes)', body: 'P', builtIn: true }]), answer()),
+      'yt.fields': ok({ columns: [], fields: [], status: [], statusField: null }),
       'yt.servers.defaults': ok({ repos: [{ id: 'r1', name: 'alpha' }], defaults: {} }),
       ...over
     })
@@ -122,22 +124,22 @@ function settingsHost(over: Record<string, unknown> = {}) {
 }
 const openSettings = async (host: any) => {
   const view = await mount(panel, { host })
-  await view.press({ role: 'button', label: 'Prompt templates and servers' })
+  await view.press({ role: 'button', label: 'Settings' })
   return view
 }
 
 test('the settings button opens the templates, marking the default; Back returns to the list', async () => {
   const host = settingsHost()
   const view = await mount(panel, { host })
-  assert.equal(view.find({ role: 'button', label: 'Prompt templates and servers' }).props.icon, 'settings')
-  await view.press({ role: 'button', label: 'Prompt templates and servers' })
+  assert.equal(view.find({ role: 'button', label: 'Settings' }).props.icon, 'settings')
+  await view.press({ role: 'button', label: 'Settings' })
   assert.ok(view.find({ type: 'Heading', text: 'Prompt templates' }))
   assert.ok(view.find({ text: 'Alpha' }))
   assert.ok(view.find({ text: 'Beta' }))
   assert.equal(view.findAll({ type: 'Badge', text: 'Default' }).length, 1)
   assert.equal(view.find({ role: 'button', label: 'Make Alpha the default' }).disabled, true)
   await view.press({ role: 'button', text: '← Back' })
-  assert.ok(view.find({ type: 'Table' }))
+  assert.ok(listOf(view))
   clean(view)
   await view.unmount()
 })

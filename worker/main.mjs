@@ -10,7 +10,8 @@ import { detectAgents } from './agents.mjs'
 import { registerHandlers } from './handlers.mjs'
 import { createOpenPanelCommand } from './open-panel.mjs'
 import { createStatusBar, createFinishNotifier, refreshAfter } from './status.mjs'
-import { safePost } from './handlers/common.mjs'
+import { fallback, safePost } from './handlers/common.mjs'
+import { setLocale } from './i18n/index.mjs'
 import { createContextWatcher } from './branch-issue.mjs'
 
 const REFRESHING = ['yt.setServer', 'yt.setQuery', 'yt.start.run', 'yt.runInExisting', 'yt.savedQueries.create', 'yt.issue.command', 'yt.issue.update', 'yt.issue.setField', 'yt.issue.create', 'yt.servers.remove']
@@ -33,13 +34,15 @@ export default async function activate(orca) {
   const launches = createLaunchTracker(orca.storage)
   const state = createStateStore(orca.storage)
   const templates = createTemplateStore(orca.storage)
+  setLocale(await fallback(() => state.locale(), 'en'))
   let agents = null
 
   statusBar = createStatusBar({ host: orca.host, getYoutrack: () => holder.refresh(), state, settings: orca.settings })
   registerHandlers(refreshAfter(orca, REFRESHING, statusBar.refresh), {
     getYoutrack: holder.get, refreshYoutrack: holder.refresh, orcaCli, links, launches, state, templates,
     detectAgents: () => (agents ??= detectAgents({ env, platform })),
-    now: () => Date.now()
+    now: () => Date.now(),
+    onLocale: () => void statusBar?.refresh()
   })
 
   // The panel requests are registered above; each of these extras is set up on its own, so one that

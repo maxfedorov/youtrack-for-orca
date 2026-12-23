@@ -5,7 +5,7 @@ of them: in a new worktree or in the workspace you are in, with a prompt built f
 
 This is an unofficial plugin.
 
-![The issue list: the Issues and Articles tabs, quick views, New issue, the query, saved searches, sortable columns and the actions of the selected issue](images/issues.png)
+![The issue list: the Issues and Articles tabs, quick views, New issue, the query, saved searches, the issues and the actions of the selected issue](images/issues.png)
 
 | Issue details | Start work on an issue | New issue |
 | --- | --- | --- |
@@ -42,9 +42,10 @@ now, run `orca plugin update maxfedorov.youtrack-for-orca`. **Remove:** Settings
 2. **Add your server:** enter its address (such as `https://youtrack.example.com`) and press
    **Add server**, then sign in in the browser. If that does not work, use the terminal command the
    panel shows. More servers: the **+** next to the server choice.
-3. **Find issues:** type a YouTrack query (`for: me #Unresolved`, `project: ABC State: Open`) and press
-   Enter, or choose a saved search. Press a column header to sort. Double-click a row, or press the
-   details button, to see the issue with its fields, links and comments.
+3. **Find issues:** type a YouTrack query (`Assignee: me #Unresolved`, `project: ABC State: Open`) and press
+   Enter, choose a saved search, or add a **Filter**. Choose what to sort by above the list. Press an
+   issue to see its actions; press it again, or the details button, to see the issue with its fields,
+   links and comments.
 4. **Start work:** select an issue and press **Start →**. Choose a new worktree (project, name, base
    branch) or the current workspace, the agent and the prompt template, check the prompt, and press
    **Start**. Orca creates the worktree and starts the agent there; the issue then offers **Open →**,
@@ -84,11 +85,17 @@ seen less use.
   details: the issue the plugin started there, or the one its branch is named after (`demo-42-fix`,
   `feature/DEMO-42`). A workspace whose branch names an issue of one of the server's projects also gives
   that issue **Open →**, even when the plugin did not create it (unless it was started for another server).
+- **Filters**: the filters of the query show under it, such as `Stage: Develop, Review`. Press one to change
+  its values, × to take it off, and **Filter** to add one by any field YouTrack filters by and offers values
+  for, with "Exclude these values" for the opposite. Filters live in the query text, so saved searches and
+  the count in the status bar follow them. A query with brackets or `and`/`or` is changed by hand.
 - Star button (☆) to save the current query as a saved search.
-- Columns sort when you press their header. After ID and Summary come the columns of the *Issue list
-  columns* setting, in its order: custom fields and the Created and Updated dates (State, Priority,
-  Assignee, Created, Updated unless you change it); a field no issue in the list has is left out.
-  Refresh, or changing the server, reloads the list.
+- Each issue shows its summary, then its ID and the fields of the *Issue list columns* setting (State,
+  Priority, Assignee, Created, Updated unless you change it): the priority and the status as badges, in
+  the tone nearest to their color in YouTrack, the others by name; a field the issue does not have is
+  left out. ✓ marks a resolved issue. Names and values are in the language of your YouTrack account.
+- **Sort by** above the list sorts by any shown field; the button next to it turns the order. Both write
+  the `sort by:` part of the query and leave the rest as it is.
 - Issue details: who created the issue and when, tags, fields, description and comments. Open
   blockers ("depends on") are named at the top, one press from their details, and subtasks show how
   many are done. The × in a tag removes it from the issue.
@@ -147,7 +154,11 @@ seen less use.
   note shows what to run yourself. **What's new** opens the release page, and **Skip this version**
   hides the button until the next release. The check runs `youtrack update --json` when the panel opens,
   at most once a day; builds from source are not checked.
-- **Prompt templates** (the gear button, "Prompt templates and servers"): named templates for the prompt. Five come built in —
+- **Fields of the list** (the gear button, "Settings"): hide a field with its ×, add one from the fields of
+  the server, and choose which field is the status. Automatic takes `State`, or else the fields of the
+  state type, such as `Stage`; the choice is kept for each server. The shown fields are the *Issue list
+  columns* setting.
+- **Prompt templates** (the gear button, "Settings"): named templates for the prompt. Five come built in —
   Implement feature, Investigate and fix bug, Cover with automated tests, Review and plan (no code
   changes), Refactor safely. Create, edit, delete and choose the default (up to 30 templates, 8000
   characters each); "Restore built-in templates" puts the five back without touching your own.
@@ -162,13 +173,18 @@ seen less use.
   and changes in the panel, never on a timer, so the plugin sends no requests while you do not use it.
 - Desktop notification when an agent started from an issue finishes.
 - Command palette: "YouTrack: Open panel".
+- **Languages**: the panel, the status bar and the notifications are in the language of Orca: English,
+  Chinese (Simplified), French, German, Japanese, Korean, Portuguese (Brazil), Russian or Spanish, and
+  English for any other. After a change of Orca's language, open the panel again. The translations were
+  not reviewed by native speakers; corrections are welcome in `worker/i18n/`. Prompts, the built-in
+  templates, the plugin's settings in Orca and the messages of YouTrack and its CLI are not translated.
 
 ## Permissions
 
 | Permission           | Used for                                                                                 |
 | -------------------- | ---------------------------------------------------------------------------------------- |
 | `settings:own`       | Reading the plugin's settings below.                                                     |
-| `storage:own`        | The chosen server, the last query and the quick views of each server, prompt templates, which workspace was started for which issue, the project and when-done field and value remembered for each YouTrack project, the project whose articles were shown last on each server, and the last YouTrack CLI update check and a skipped release. |
+| `storage:own`        | The chosen server, the last query and the quick views of each server, prompt templates, which workspace was started for which issue, the project and when-done field and value remembered for each YouTrack project, the project whose articles were shown last and the status field chosen on each server, the language of Orca, and the last YouTrack CLI update check and a skipped release. |
 | `workspace:read`     | Listing workspaces for Start and Open, finding the focused one and the issue its branch names, and forgetting links to removed workspaces. |
 | `workspace:write`    | The Open button (switches to the issue's workspace) and opening the right sidebar.        |
 | `agent:read`         | Noticing when an agent started from an issue has finished, and listing the agents of the focused workspace for Send to agent. |
@@ -191,7 +207,9 @@ Only two programs, always with an argument list and never through a shell:
 - `orca`, to list projects and branches, create worktrees and launch agents.
 
 Articles are read with `youtrack raw` on `/api/articles` (`youtrack article list` prints the whole
-text of every article), a page of 500 at a time.
+text of every article), a page of 500 at a time. The fields to filter and sort by come from
+`/api/filterFields`, and the parts of a query and the values to choose from `/api/search/assist`: a
+`POST` that only reads.
 
 The plugin makes no network requests of its own, stores no tokens and collects no data about you;
 everything that talks to YouTrack goes through the CLI. So does the update check: the CLI asks
@@ -218,8 +236,8 @@ GitHub for its latest release.
 
 | Setting                 | Default                                | Meaning                                                                 |
 | ----------------------- | -------------------------------------- | ----------------------------------------------------------------------- |
-| Default query           | `for: me #Unresolved`                  | Query used on first open of each server.                                 |
-| Issue list columns      | `State, Priority, Assignee, Created, Updated` | Columns after ID and Summary, separated by commas (at most 10): custom fields such as `Fix versions`, and `Created` or `Updated`. |
+| Default query           | `for: me #Unresolved`                  | Query used on first open of each server. The default runs as `Assignee: me #Unresolved`, which YouTrack reads in every account language. |
+| Issue list columns      | `State, Priority, Assignee, Created, Updated` | Fields shown with each issue, separated by commas (at most 10): custom fields such as `Fix versions`, and `Created` or `Updated`. `State` stands for the status field of the server, whatever its name (`Stage`, `Status` and others). |
 | Branch name template    | `{{id_lower}}-{{summary_slug}}`        | Name of the new workspace and branch.                                   |
 | Default agent           | `claude`                               | Agent id (for example `claude`, `codex`) preselected in the Start view; empty means no agent, terminal only. |
 | Default launch mode     | New worktree                           | "Run in" choice preselected in the Start view: `New worktree` or `Current workspace`. |
@@ -258,6 +276,9 @@ JavaScript modules.
     orca plugin test ./         # unit and panel tests
     orca plugin check ./        # type-check and render the panel scenarios
     orca plugin validate ./     # manifest and file checks
+
+Texts are written in English inside `tr('…')`, and that text is the key in each file of `worker/i18n/`;
+`test/i18n.test.mjs` names the ones a language misses.
 
 GitHub Actions runs the tests and the manifest checks on every pull request and on `main`
 (`.github/workflows/test.yml`), with the test runtime and validator of the Orca release named there.

@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { ok, fail, CODES } from './result.mjs'
 import { createSerial } from './serial.mjs'
+import { tr } from './i18n/index.mjs'
 
 export const MAX_TEMPLATES = 30
 export const MAX_TEMPLATE_NAME = 60
@@ -90,7 +91,7 @@ export function createTemplateStore(storage, { newId = () => `user-${randomUUID(
   async function write(next) {
     const value = { items: next.items, defaultId: fixDefault(next.items, next.defaultId) }
     if (Buffer.byteLength(JSON.stringify(value), 'utf8') > MAX_TEMPLATES_BYTES) {
-      return fail(CODES.UNKNOWN, 'The templates are too large to save. Shorten or delete some first.')
+      return fail(CODES.UNKNOWN, tr('The templates are too large to save. Shorten or delete some first.'))
     }
     await storage.set('templates', value)
     return answer(value)
@@ -98,7 +99,7 @@ export function createTemplateStore(storage, { newId = () => `user-${randomUUID(
 
   /** Runs one change after another, so two quick edits cannot overwrite each other. */
   const change = (fn) => serial(async () => fn(await read()))
-  const unknown = () => fail(CODES.NOT_FOUND, 'That template no longer exists.')
+  const unknown = () => fail(CODES.NOT_FOUND, tr('That template no longer exists.'))
 
   return {
     list: () => serial(async () => answer(await read())),
@@ -107,9 +108,9 @@ export function createTemplateStore(storage, { newId = () => `user-${randomUUID(
     save: ({ id, name, body }) =>
       change(async (all) => {
         const n = typeof name === 'string' ? name.trim() : ''
-        if (!n || n.length > MAX_TEMPLATE_NAME) return fail(CODES.UNKNOWN, `A name is 1 to ${MAX_TEMPLATE_NAME} characters`)
-        if (typeof body !== 'string' || !body.trim()) return fail(CODES.UNKNOWN, 'Write the template first')
-        if (body.length > MAX_TEMPLATE_BODY) return fail(CODES.UNKNOWN, `A template is at most ${MAX_TEMPLATE_BODY} characters`)
+        if (!n || n.length > MAX_TEMPLATE_NAME) return fail(CODES.UNKNOWN, tr('A name is 1 to {max} characters', { max: MAX_TEMPLATE_NAME }))
+        if (typeof body !== 'string' || !body.trim()) return fail(CODES.UNKNOWN, tr('Write the template first'))
+        if (body.length > MAX_TEMPLATE_BODY) return fail(CODES.UNKNOWN, tr('A template is at most {max} characters', { max: MAX_TEMPLATE_BODY }))
         if (id != null && (typeof id !== 'string' || !TEMPLATE_ID.test(id))) return fail(CODES.UNKNOWN, 'Invalid template')
         let items
         let saved = id
@@ -117,7 +118,7 @@ export function createTemplateStore(storage, { newId = () => `user-${randomUUID(
           if (!all.items.some((t) => t.id === id)) return unknown()
           items = all.items.map((t) => (t.id === id ? { id, name: n, body } : t))
         } else {
-          if (all.items.length >= MAX_TEMPLATES) return fail(CODES.UNKNOWN, `You can keep at most ${MAX_TEMPLATES} templates. Delete one first.`)
+          if (all.items.length >= MAX_TEMPLATES) return fail(CODES.UNKNOWN, tr('You can keep at most {max} templates. Delete one first.', { max: MAX_TEMPLATES }))
           saved = newId()
           items = [...all.items, { id: saved, name: n, body }]
         }
@@ -128,7 +129,7 @@ export function createTemplateStore(storage, { newId = () => `user-${randomUUID(
     remove: (id) =>
       change(async (all) => {
         if (!all.items.some((t) => t.id === id)) return unknown()
-        if (all.items.length === 1) return fail(CODES.UNKNOWN, 'Keep at least one template.')
+        if (all.items.length === 1) return fail(CODES.UNKNOWN, tr('Keep at least one template.'))
         return write({ items: all.items.filter((t) => t.id !== id), defaultId: all.defaultId })
       }),
 
@@ -141,7 +142,7 @@ export function createTemplateStore(storage, { newId = () => `user-${randomUUID(
         const items = all.items.map((t) => (BUILT_IN_IDS.has(t.id) ? clean(BUILT_IN.find((b) => b.id === t.id)) : t))
         for (const t of BUILT_IN) if (!items.some((x) => x.id === t.id)) items.push(clean(t))
         if (items.length > MAX_TEMPLATES) {
-          return fail(CODES.UNKNOWN, `Restoring would make more than ${MAX_TEMPLATES} templates. Delete some first.`)
+          return fail(CODES.UNKNOWN, tr('Restoring would make more than {max} templates. Delete some first.', { max: MAX_TEMPLATES }))
         }
         return write({ items, defaultId: all.defaultId })
       })

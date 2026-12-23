@@ -4,6 +4,7 @@ import {
   loadTemplates, makeDefault, MAX_TEMPLATE_BODY, MAX_TEMPLATE_NAME, newTemplate, restoreBuiltIns, saveDraft, templates, templatesBusy,
   templatesError, templatesLoadError, templatesStatus, type Draft
 } from '../settingsState'
+import { tr } from '../../worker/i18n/index.mjs'
 import type { Template } from '../protocol'
 
 const PLACEHOLDERS =
@@ -14,13 +15,13 @@ function Editor({ d }: { d: Draft }) {
   const error = read(draftError)
   return (
     <Stack gap="sm">
-      <Text weight="semibold">{d.id ? 'Edit template' : 'New template'}</Text>
-      <Field label="Name">
-        <Input label="Name" labelHidden value={d.name} maxLength={MAX_TEMPLATE_NAME} disabled={busy || undefined} onChange={(name) => editDraft({ name })} />
+      <Text weight="semibold">{d.id ? tr('Edit template') : tr('New template')}</Text>
+      <Field label={tr('Name')}>
+        <Input label={tr('Name')} labelHidden value={d.name} maxLength={MAX_TEMPLATE_NAME} disabled={busy || undefined} onChange={(name) => editDraft({ name })} />
       </Field>
-      <Field label="Template" description={PLACEHOLDERS}>
+      <Field label={tr('Template')} description={tr(PLACEHOLDERS)}>
         <Textarea
-          label="Template"
+          label={tr('Template')}
           labelHidden
           rows={12}
           value={d.body}
@@ -31,7 +32,7 @@ function Editor({ d }: { d: Draft }) {
       </Field>
       <Row gap="xs" align="center" justify="between">
         <Button variant="ghost" size="sm" disabled={busy || d.body.length === 0} onPress={() => editDraft({ body: '' })}>
-          Clear
+          {tr('Clear')}
         </Button>
         <Text muted size="sm">{`${d.body.length} / ${MAX_TEMPLATE_BODY}`}</Text>
       </Row>
@@ -42,10 +43,10 @@ function Editor({ d }: { d: Draft }) {
       ) : null}
       <Row gap="xs">
         <Button variant="solid" tone="accent" disabled={busy || !draftReady(d)} onPress={() => void saveDraft()}>
-          Save
+          {tr('Save')}
         </Button>
         <Button variant="ghost" disabled={busy} onPress={cancelDraft}>
-          Cancel
+          {tr('Cancel')}
         </Button>
       </Row>
     </Stack>
@@ -59,24 +60,24 @@ function TemplateRow({ template, isDefault }: { template: Template; isDefault: b
       <Row gap="xs" align="center" justify="between">
         <Row gap="xs" align="center">
           <Text truncate>{template.name}</Text>
-          {isDefault ? <Badge tone="accent">Default</Badge> : null}
+          {isDefault ? <Badge tone="accent">{tr('Default')}</Badge> : null}
         </Row>
         <Row gap="xs" align="center">
-          <IconButton icon="star" label={`Make ${template.name} the default`} disabled={busy || isDefault} onPress={() => makeDefault(template.id)} />
-          <IconButton icon="edit" label={`Edit ${template.name}`} disabled={busy} onPress={() => editTemplate(template)} />
-          <IconButton icon="delete" label={`Delete ${template.name}`} disabled={busy} onPress={() => askDelete(template.id)} />
+          <IconButton icon="star" label={tr('Make {name} the default', { name: template.name })} disabled={busy || isDefault} onPress={() => makeDefault(template.id)} />
+          <IconButton icon="edit" label={tr('Edit {name}', { name: template.name })} disabled={busy} onPress={() => editTemplate(template)} />
+          <IconButton icon="delete" label={tr('Delete {name}', { name: template.name })} disabled={busy} onPress={() => askDelete(template.id)} />
         </Row>
       </Row>
       {read(deleting) === template.id ? (
         <Callout tone="danger">
           <Stack gap="xs">
-            <Text>{`Delete the template ${template.name}?`}</Text>
+            <Text>{tr('Delete the template {name}?', { name: template.name })}</Text>
             <Row gap="xs">
               <Button tone="danger" onPress={() => void confirmDelete()}>
-                Delete
+                {tr('Delete')}
               </Button>
               <Button variant="ghost" onPress={cancelDelete}>
-                Cancel
+                {tr('Cancel')}
               </Button>
             </Row>
           </Stack>
@@ -93,18 +94,18 @@ export function TemplatesSection() {
   const error = read(templatesError)
   return (
     <Stack gap="sm">
-      <Heading level={3}>Prompt templates</Heading>
+      <Heading level={3}>{tr('Prompt templates')}</Heading>
       {status === 'error' ? (
         <Callout tone="danger">
           <Stack gap="xs">
             <Text>{read(templatesLoadError)}</Text>
             <Button variant="ghost" onPress={() => void loadTemplates()}>
-              Retry
+              {tr('Retry')}
             </Button>
           </Stack>
         </Callout>
       ) : status !== 'ok' ? (
-        <Skeleton shape="text" lines={3} label="Loading templates" />
+        <Skeleton shape="text" lines={3} label={tr('Loading templates')} />
       ) : d ? (
         <Editor d={d} />
       ) : (
@@ -119,10 +120,10 @@ export function TemplatesSection() {
           ))}
           <Row gap="xs" wrap>
             <Button variant="outline" icon="add" disabled={read(templatesBusy)} onPress={newTemplate}>
-              New template
+              {tr('New template')}
             </Button>
             <Button variant="ghost" disabled={read(templatesBusy)} onPress={restoreBuiltIns}>
-              Restore built-in templates
+              {tr('Restore built-in templates')}
             </Button>
           </Row>
         </Stack>

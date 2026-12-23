@@ -1,6 +1,7 @@
 import { List, ListItem, Stack, Text, read } from 'orca'
 import { currentIssue } from '../listState'
 import { openDetail } from './IssueRowActions'
+import { tr } from '../../worker/i18n/index.mjs'
 
 /** The issue of the focused workspace, one press from its details; nothing when there is none. */
 export function CurrentIssue() {
@@ -9,9 +10,9 @@ export function CurrentIssue() {
   return (
     <Stack gap="none">
       <Text muted size="xs" weight="medium">
-        This workspace
+        {tr('This workspace')}
       </Text>
-      <List label="Issue of this workspace">
+      <List label={tr('Issue of this workspace')}>
         <ListItem key={issue.id} title={`${issue.id} ${issue.summary}`.trim()} onPress={() => openDetail(issue.id)} />
       </List>
     </Stack>

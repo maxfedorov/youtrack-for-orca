@@ -1,5 +1,6 @@
 import { assert, mount, mockHost, test } from 'orca/testing'
 import * as panel from '../src/panel'
+import { isSelected, listOf, openIssue, rowsOf, selectIssue } from './list'
 import { when } from '../src/views/IssueDetail'
 
 const ok = <T,>(data: T) => ({ ok: true as const, data })
@@ -54,10 +55,9 @@ const calls = (host: any, name: string) => host.callsOf('plugin.request').filter
 /** Tag names, read from the text of each tag chip. */
 const tagNames = (view: any) =>
   view.findAll({ type: 'Text' }).filter((t: any) => String(t.key ?? '').startsWith('tag:')).map((t: any) => t.text)
-const table = { type: 'Table' }
 const open = async (host: any, id = 'DEMO-1') => {
   const view = await mount(panel, { host })
-  await view.activateRow(view.find(table), id)
+  await openIssue(view, id)
   return view
 }
 const clean = (view: any) => {
@@ -77,10 +77,10 @@ test('back keeps query and loaded rows', async () => {
   const host = mockHost({ requests: requests() })
   const view = await open(host)
   assert.deepEqual(calls(host, 'yt.issue.get')[0].input, { server: 'main', id: 'DEMO-1' })
-  assert.equal(view.find(table), null)
+  assert.equal(listOf(view), null)
   const searches = calls(host, 'yt.issues.search').length
   await view.press({ role: 'button', text: '← Back' })
-  assert.deepEqual(view.rowsOf(view.find(table)), ['DEMO-1', 'DEMO-2'])
+  assert.deepEqual(rowsOf(view), ['DEMO-1', 'DEMO-2'])
   assert.equal(view.find({ type: 'Input', label: 'Query' }).props.value, 'for: me #Unresolved')
   assert.ok(view.find({ text: '7 issues' }))
   assert.equal(calls(host, 'yt.issues.search').length, searches)
@@ -91,11 +91,11 @@ test('back keeps query and loaded rows', async () => {
 test('back keeps the selected row', async () => {
   const host = mockHost({ requests: requests() })
   const view = await mount(panel, { host })
-  await view.selectRows(view.find(table), ['DEMO-2'])
-  await view.activateRow(view.find(table), 'DEMO-1')
+  await selectIssue(view, 'DEMO-2')
+  await view.press({ role: 'button', label: 'Open issue details' })
   await view.press({ role: 'button', text: '← Back' })
   assert.ok(view.find({ role: 'button', text: 'Start →' }))
-  assert.deepEqual(Array.from(view.find(table).props.selected), ['DEMO-2'])
+  assert.equal(isSelected(view, 'DEMO-2'), true)
   await view.unmount()
 })
 
@@ -167,7 +167,7 @@ test('start and open actions follow the workspace link', async () => {
   const view = await open(host, 'DEMO-1')
   assert.equal(view.find({ role: 'button', text: 'Start →' }).props.variant, 'outline')
   await view.press({ role: 'button', text: '← Back' })
-  await view.activateRow(view.find(table), 'DEMO-2')
+  await openIssue(view, 'DEMO-2')
   assert.equal(view.find({ role: 'button', text: 'Start →' }), null)
   assert.equal(view.find({ role: 'button', text: 'Open →' }).props.variant, 'solid')
   assert.equal(view.find({ role: 'button', text: 'Open →' }).props.tone, 'accent')
@@ -220,7 +220,8 @@ test('skeleton while the issue loads', async () => {
   const gate = new Promise((r) => (release = r))
   const host = mockHost({ requests: requests({ 'yt.issue.get': async () => (await gate, ok(detail(1))) }) })
   const view = await mount(panel, { host })
-  void view.activateRow(view.find(table), 'DEMO-1')
+  await selectIssue(view, 'DEMO-1')
+  void openIssue(view, 'DEMO-1')
   await new Promise((r) => setTimeout(r, 20))
   assert.ok(view.find({ type: 'Skeleton' }))
   release(null)
@@ -241,7 +242,7 @@ test('opening another issue loads it', async () => {
   const host = mockHost({ requests: requests() })
   const view = await open(host, 'DEMO-1')
   await view.press({ role: 'button', text: '← Back' })
-  await view.activateRow(view.find(table), 'DEMO-2')
+  await openIssue(view, 'DEMO-2')
   assert.deepEqual(calls(host, 'yt.issue.get').map((c: any) => c.input.id), ['DEMO-1', 'DEMO-2'])
   assert.equal(view.find({ type: 'Markdown' }).props.content, 'Description of **issue 2**')
   await view.unmount()
@@ -326,7 +327,7 @@ test('linked issues open their own detail, and Back steps back through them to t
   await view.press({ role: 'button', text: '← Back' })
   assert.ok(view.find({ type: 'Heading', text: 'Issue 1' }))
   await view.press({ role: 'button', text: '← Back' })
-  assert.ok(view.find(table))
+  assert.ok(listOf(view))
   clean(view)
   await view.unmount()
 })
@@ -349,7 +350,7 @@ test('Issue list returns straight to the list from an issue opened through links
   await view.press({ type: 'ListItem', testId: 'DEMO-2' })
   assert.ok(view.find({ role: 'button', text: 'Issue list' }))
   await view.press({ role: 'button', text: 'Issue list' })
-  assert.ok(view.find(table))
+  assert.ok(listOf(view))
   clean(view)
   await view.unmount()
 })

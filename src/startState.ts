@@ -3,6 +3,7 @@ import { articlesBlock, buildPrompt, finishBlock, issueVars, PROMPT_LIMIT } from
 import { loadLinks } from './listState'
 import { call, goBack, notice, server, view } from './state'
 import { closeComboboxes } from './views/Combobox'
+import { tr } from '../worker/i18n/index.mjs'
 import type { FinishField, Repo, StartPrepare, WorkspaceItem } from './protocol'
 
 export const OTHER = '__other__'
@@ -77,7 +78,7 @@ export function workspaceOptions(list: readonly WorkspaceItem[], currentId: stri
   )
   return sorted.map((item) => {
     const prefix = item.project && item.project !== item.name ? `${item.project} / ` : ''
-    const label = `${prefix}${item.name}${item.id === currentId ? ' (current)' : ''}`
+    const label = item.id === currentId ? tr('{name} (current)', { name: prefix + item.name }) : prefix + item.name
     const description = [item.branch && item.branch !== item.name ? item.branch : '', item.path ?? ''].filter(Boolean).join(' · ')
     return description ? { value: item.id, label, description } : { value: item.id, label }
   })
@@ -124,7 +125,7 @@ export function canStart(): { ok: boolean; hint: string } {
   } else if (!read(workspaceId)) {
     return { ok: false, hint: '' }
   } else if (!agent) {
-    return { ok: false, hint: 'Choose an agent to run in the current workspace.' }
+    return { ok: false, hint: tr('Choose an agent to run in the current workspace.') }
   }
   if (wantsOther) return { ok: false, hint: '' }
   if (agent && !read(withoutPrompt) && read(prompt).length > PROMPT_LIMIT) return { ok: false, hint: '' }
@@ -364,7 +365,7 @@ export async function submit(id: string): Promise<void> {
   if (!answer.ok) {
     // A timeout does not mean it failed: the worktree or agent may still appear.
     if (answer.code === 'TIMEOUT') set(startPending, true)
-    set(runError, answer.code === 'TIMEOUT' ? STILL_STARTING : answer.message)
+    set(runError, answer.code === 'TIMEOUT' ? tr(STILL_STARTING) : answer.message)
     return
   }
   back(true)

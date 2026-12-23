@@ -1,5 +1,5 @@
 import {
-  Button, Callout, Heading, IconButton, List, ListItem, Markdown, Row, Separator, Skeleton, Stack, Text, atom, read, set
+  Badge, Button, Callout, Heading, IconButton, List, ListItem, Markdown, Row, Separator, Skeleton, Stack, Text, atom, read, set
 } from 'orca'
 import { links, loadLinks } from '../listState'
 import { call, goBack, refreshTick, server, view } from '../state'
@@ -11,6 +11,7 @@ import { IssueTags } from './IssueTags'
 import { FieldList, resetFieldEditor } from './FieldEditor'
 import { IssueEditForm, editing, startEdit, stopEdit } from './IssueEdit'
 import { openArticle } from '../articleState'
+import { locale, tr } from '../../worker/i18n/index.mjs'
 import type { IssueComments, IssueDetail as Detail } from '../protocol'
 
 type Status = 'idle' | 'loading' | 'ok' | 'error'
@@ -77,7 +78,7 @@ async function load(id: string): Promise<void> {
   if (mine !== seq) return
   if (answer.ok && !drawable(answer.data)) {
     set(tooLarge, answer.data.url)
-    set(failure, 'This issue is too large to show here. Open it in the browser.')
+    set(failure, tr('This issue is too large to show here. Open it in the browser.'))
     set(status, 'error')
   } else if (answer.ok) {
     set(detail, answer.data)
@@ -126,18 +127,18 @@ function back(toList = false): void {
 const BackButton = () => (
   <Row gap="xs" align="center">
     <Button variant="ghost" size="sm" onPress={() => back()}>
-      ← Back
+      {tr('← Back')}
     </Button>
     {read(view).back ? (
       <Button variant="ghost" size="sm" onPress={() => back(true)}>
-        Issue list
+        {tr('Issue list')}
       </Button>
     ) : null}
   </Row>
 )
 
 function OpenInBrowser({ url }: { url: string }) {
-  return <IconButton icon="open-external" label="Open in browser" variant="ghost" onPress={() => void openInBrowser(url)} />
+  return <IconButton icon="open-external" label={tr('Open in browser')} variant="ghost" onPress={() => void openInBrowser(url)} />
 }
 
 /**
@@ -146,9 +147,18 @@ function OpenInBrowser({ url }: { url: string }) {
  */
 export function when(at: number): string {
   try {
-    return new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+    return new Date(at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })
   } catch {
     return new Date(at).toISOString().slice(0, 16).replace('T', ' ')
+  }
+}
+
+/** A date without the time, for a line of a list. */
+export function day(at: number): string {
+  try {
+    return new Date(at).toLocaleDateString(locale(), { dateStyle: 'medium' })
+  } catch {
+    return new Date(at).toISOString().slice(0, 10)
   }
 }
 
@@ -176,18 +186,19 @@ function LinkedIssues({ issue }: { issue: Detail }) {
   return (
     <Stack gap="xs">
       <Separator />
-      <Heading level={3}>Linked issues</Heading>
+      <Heading level={3}>{tr('Linked issues')}</Heading>
       {links.map((link, index) => (
         <Stack key={`${link.type}#${index}`} gap="none">
           <Text muted size="xs" weight="medium">
             {link.type}
           </Text>
-          <List label={`Issues that ${issue.id} ${link.type}`}>
+          <List label={tr('Issues that {id} {type}', { id: issue.id, type: link.type })}>
             {link.issues.map((linked) => (
               <ListItem
                 key={linked.id}
                 title={`${linked.id} ${linked.summary}`}
-                description={linked.resolved ? 'Resolved' : undefined}
+                description={linked.resolved ? tr('Resolved') : undefined}
+                icon={linked.resolved ? 'check' : undefined}
                 onPress={() => openLinked(linked.id)}
               />
             ))}
@@ -205,8 +216,8 @@ function MentionedArticles({ issue }: { issue: Detail }) {
   return (
     <Stack gap="xs">
       <Separator />
-      <Heading level={3}>Articles</Heading>
-      <List label={`Articles ${issue.id} mentions`}>
+      <Heading level={3}>{tr('Articles')}</Heading>
+      <List label={tr('Articles {id} mentions', { id: issue.id })}>
         {articles.map((article) => (
           <ListItem key={`article:${article.id}`} title={article.summary || article.id} description={article.id} onPress={() => openArticle(article.id)} />
         ))}
@@ -221,17 +232,20 @@ function Body({ issue }: { issue: Detail }) {
   return (
     <Stack gap="sm">
       <Row gap="xs" align="center" justify="between">
-        <Text weight="semibold">{issue.id}</Text>
+        <Row gap="xs" align="center">
+          <Text weight="semibold">{issue.id}</Text>
+          {issue.resolved ? <Badge tone="success">{tr('Resolved')}</Badge> : null}
+        </Row>
         <Row gap="xs">
-          <IconButton icon="edit" label="Edit summary and description" variant="ghost" disabled={editing(issue)} onPress={() => startEdit(issue)} />
+          <IconButton icon="edit" label={tr('Edit summary and description')} variant="ghost" disabled={editing(issue)} onPress={() => startEdit(issue)} />
           <OpenInBrowser url={issue.url} />
           {workspaceId ? (
             <Button variant="solid" tone="accent" size="sm" onPress={() => void openWorkspace(workspaceId)}>
-              Open →
+              {tr('Open →')}
             </Button>
           ) : (
             <Button variant="outline" size="sm" onPress={() => start(issue.id)}>
-              Start →
+              {tr('Start →')}
             </Button>
           )}
         </Row>
@@ -239,7 +253,7 @@ function Body({ issue }: { issue: Detail }) {
       {editing(issue) ? <IssueEditForm issue={issue} /> : <Heading level={1}>{issue.summary}</Heading>}
       {issue.reporter || issue.created > 0 ? (
         <Text muted size="sm">
-          {[issue.reporter ? `Created by ${issue.reporter.fullName || issue.reporter.login}` : 'Created', issue.created > 0 ? when(issue.created) : ''].filter(Boolean).join(' · ')}
+          {[issue.reporter ? tr('Created by {name}', { name: issue.reporter.fullName || issue.reporter.login }) : tr('Created'), issue.created > 0 ? when(issue.created) : ''].filter(Boolean).join(' · ')}
         </Text>
       ) : null}
       <IssueTags issue={issue} />
@@ -248,35 +262,35 @@ function Body({ issue }: { issue: Detail }) {
       {issue.truncated || issue.commentsOmitted ? (
         <Callout tone="neutral">
           <Stack gap="xs">
-            <Text>This issue is too long to show in full. Open it in the browser to see everything.</Text>
+            <Text>{tr('This issue is too long to show in full. Open it in the browser to see everything.')}</Text>
             <Button variant="outline" size="sm" onPress={() => void openInBrowser(issue.url)}>
-              Open in browser
+              {tr('Open in browser')}
             </Button>
           </Stack>
         </Callout>
       ) : null}
       {issue.fields.length > 0 ? <FieldList issue={issue} /> : null}
-      {editing(issue) ? null : issue.descriptionMd ? <Markdown content={issue.descriptionMd} /> : <Text muted>No description</Text>}
+      {editing(issue) ? null : issue.descriptionMd ? <Markdown content={issue.descriptionMd} /> : <Text muted>{tr('No description')}</Text>}
       <LinkedIssues issue={issue} />
       <MentionedArticles issue={issue} />
       <Separator />
-      <Heading level={3}>Comments</Heading>
+      <Heading level={3}>{tr('Comments')}</Heading>
       {issue.commentsError ? (
         <Stack gap="xs">
           <Text muted>{issue.commentsError}</Text>
           <Row gap="xs">
             <Button variant="ghost" size="sm" disabled={read(commentsBusy)} onPress={() => void reloadComments(issue.id)}>
-              Retry
+              {tr('Retry')}
             </Button>
           </Row>
         </Stack>
       ) : issue.comments.length === 0 ? (
-        <Text muted>No comments</Text>
+        <Text muted>{tr('No comments')}</Text>
       ) : (
         issue.comments.map((comment, index) => (
           <Stack key={keys[index]} gap="xs">
             <Row gap="xs" align="center">
-              <Text weight="medium">{comment.author.fullName || comment.author.login || 'Unknown author'}</Text>
+              <Text weight="medium">{comment.author.fullName || comment.author.login || tr('Unknown author')}</Text>
               {comment.created > 0 ? (
                 <Text muted size="sm">
                   {when(comment.created)}
@@ -286,7 +300,7 @@ function Body({ issue }: { issue: Detail }) {
             <Markdown content={comment.textMd} />
             {comment.truncated ? (
               <Text muted size="sm">
-                This comment is cut short.
+                {tr('This comment is cut short.')}
               </Text>
             ) : null}
           </Stack>
@@ -312,11 +326,11 @@ export function IssueDetail({ id }: { id: string }) {
             <Text>{read(failure)}</Text>
             {read(tooLarge) ? (
               <Button variant="outline" size="sm" onPress={() => void openInBrowser(read(tooLarge) ?? '')}>
-                Open in browser
+                {tr('Open in browser')}
               </Button>
             ) : (
               <Button variant="ghost" onPress={() => void load(id)}>
-                Retry
+                {tr('Retry')}
               </Button>
             )}
           </Stack>
@@ -324,7 +338,7 @@ export function IssueDetail({ id }: { id: string }) {
       ) : state === 'ok' && issue && issue.id === id ? (
         <Body issue={issue} />
       ) : (
-        <Skeleton shape="text" lines={6} label="Loading issue" />
+        <Skeleton shape="text" lines={6} label={tr('Loading issue')} />
       )}
     </Stack>
   )

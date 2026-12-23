@@ -2,6 +2,7 @@
 import path from 'node:path'
 import { ok, fail, CODES } from './result.mjs'
 import { findOnPath, runProcess } from './exec.mjs'
+import { tr } from './i18n/index.mjs'
 
 const READ_MS = 15_000
 const CREATE_MS = 60_000
@@ -50,9 +51,9 @@ export function createOrcaCli({ bin, env: extraEnv = {}, run = (args, opts) => r
   /** Run a command and unwrap the `{ ok, result }` envelope printed on stdout. */
   async function exec(args, timeoutMs) {
     const r = await run(args, { timeoutMs, env: { ...extraEnv } })
-    if (r.tooLarge) return fail(CODES.ORCA_CLI_FAILED, 'The Orca CLI answered with more data than the plugin can read.')
-    if (r.timedOut) return fail(CODES.TIMEOUT, 'The Orca CLI did not answer in time.')
-    if (r.spawnError) return fail(CODES.ORCA_CLI_NOT_FOUND, 'The Orca CLI could not be started.')
+    if (r.tooLarge) return fail(CODES.ORCA_CLI_FAILED, tr('The Orca CLI answered with more data than the plugin can read.'))
+    if (r.timedOut) return fail(CODES.TIMEOUT, tr('The Orca CLI did not answer in time.'))
+    if (r.spawnError) return fail(CODES.ORCA_CLI_NOT_FOUND, tr('The Orca CLI could not be started.'))
     let env = null
     try {
       env = JSON.parse(r.stdout)
@@ -60,7 +61,7 @@ export function createOrcaCli({ bin, env: extraEnv = {}, run = (args, opts) => r
       // not an envelope
     }
     if (env && env.ok === true && r.exitCode === 0) return ok(env.result ?? {})
-    const message = env?.error?.message || String(r.stderr ?? '').trim() || 'The Orca CLI failed.'
+    const message = env?.error?.message || String(r.stderr ?? '').trim() || tr('The Orca CLI failed.')
     return fail(CODES.ORCA_CLI_FAILED, message)
   }
 
@@ -99,7 +100,7 @@ export function createOrcaCli({ bin, env: extraEnv = {}, run = (args, opts) => r
       const res = await exec(args, CREATE_MS)
       if (!res.ok) return res
       const wt = res.data.worktree
-      if (!wt?.identity?.key) return fail(CODES.ORCA_CLI_FAILED, 'The Orca CLI returned an unexpected answer.')
+      if (!wt?.identity?.key) return fail(CODES.ORCA_CLI_FAILED, tr('The Orca CLI returned an unexpected answer.'))
       const out = {
         workspaceId: `identity:${wt.identity.key}`,
         name: wt.displayName ?? name,
@@ -135,7 +136,7 @@ export function createOrcaCli({ bin, env: extraEnv = {}, run = (args, opts) => r
       const key = arrayOf(list.data?.plugins)
         .map((p) => p?.pluginKey)
         .find((k) => typeof k === 'string' && (k === pluginId || k.endsWith(`.${pluginId}`)))
-      if (!key) return fail(CODES.ORCA_CLI_FAILED, 'The plugin is not installed in Orca.')
+      if (!key) return fail(CODES.ORCA_CLI_FAILED, tr('The plugin is not installed in Orca.'))
       return mapOk(await exec(['plugin', 'open', key, '--panel', panelId, '--json'], READ_MS), () => ({}))
     }
   }

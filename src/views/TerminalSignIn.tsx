@@ -1,4 +1,5 @@
 import { Button, Code, Row, Stack, Text, atom, read, update } from 'orca'
+import { tr } from '../../worker/i18n/index.mjs'
 
 /** "Not signed in yet" after a check, and a check in flight, by command. */
 const notYet = atom<Record<string, boolean>>({})
@@ -24,18 +25,18 @@ export function TerminalSignIn({ command, check }: { command: string; check: () 
   }
   return (
     <Stack gap="xs">
-      <Text>Run this in a terminal, then come back:</Text>
+      <Text>{tr('Run this in a terminal, then come back:')}</Text>
       <Code block>{command}</Code>
       <Text muted size="sm">
-        The CLI asks for a permanent token and keeps it in your system keychain. The plugin never sees the token.
+        {tr('The CLI asks for a permanent token and keeps it in your system keychain. The plugin never sees the token.')}
       </Text>
       <Row gap="xs" align="center">
         <Button variant="outline" size="sm" disabled={busy} onPress={() => void run()}>
-          I've signed in
+          {tr("I've signed in")}
         </Button>
         {read(notYet)[command] ? (
           <Text muted size="sm">
-            Not signed in yet.
+            {tr('Not signed in yet.')}
           </Text>
         ) : null}
       </Row>

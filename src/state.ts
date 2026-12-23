@@ -1,6 +1,7 @@
 import { atom, plugin, read, set } from 'orca'
 import type { ErrorCode, Result, Server } from './protocol'
 import { fitAnswer } from './shapes'
+import { locale, tr } from '../worker/i18n/index.mjs'
 
 export type Env = {
   cli: { found: boolean; version?: string }
@@ -53,28 +54,30 @@ export const notice = atom<string | null>(null)
 
 /** Error texts are drawn in `Text`, which refuses more than 16 KiB; keep them short. */
 export const MAX_MESSAGE = 2000
-const short = (text: string) => (text.length <= MAX_MESSAGE ? text : `${text.slice(0, MAX_MESSAGE - 1).replace(/[\ud800-\udbff]$/, '')}…`)
+/** The text cut to `max` characters, with an ellipsis when it was longer. */
+export const clip = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1).replace(/[\ud800-\udbff]$/, '')}…`)
+const short = (text: string) => clip(text, MAX_MESSAGE)
 const UNEXPECTED = 'The plugin got an unexpected answer. Try again.'
 /** Messages for the ways `plugin.request` rejects, by host error code. */
-const REJECTED: Record<string, string> = {
-  timeout: 'The plugin did not answer in time. Try again.',
-  unavailable: 'The plugin is not available right now. Try again.',
-  unknown_method: 'This action is not available in this version of the plugin.'
+const REJECTED: Record<string, () => string> = {
+  timeout: () => tr('The plugin did not answer in time. Try again.'),
+  unavailable: () => tr('The plugin is not available right now. Try again.'),
+  unknown_method: () => tr('This action is not available in this version of the plugin.')
 }
 
 /** Turns a Result into data or an error state; never throws, whatever the answer is. */
 export function unwrap<T>(result: Result<T> | null | undefined): Unwrapped<T> {
   const r = result as unknown
-  if (typeof r !== 'object' || r === null || Array.isArray(r)) return { ok: false, code: 'UNKNOWN', message: 'No answer from the worker' }
+  if (typeof r !== 'object' || r === null || Array.isArray(r)) return { ok: false, code: 'UNKNOWN', message: tr('No answer from the worker') }
   const answer = r as { ok?: unknown; data?: unknown; error?: { code?: unknown; message?: unknown } | null }
   if (answer.ok === true && 'data' in answer) return { ok: true, data: answer.data as T }
   if (answer.ok === false) {
     const error = typeof answer.error === 'object' && answer.error !== null ? answer.error : {}
     const code = typeof error.code === 'string' && error.code ? (error.code as ErrorCode) : 'UNKNOWN'
-    const message = typeof error.message === 'string' && error.message ? error.message : 'The request failed. Try again.'
+    const message = typeof error.message === 'string' && error.message ? error.message : tr('The request failed. Try again.')
     return { ok: false, code, message: short(message) }
   }
-  return { ok: false, code: 'UNKNOWN', message: UNEXPECTED }
+  return { ok: false, code: 'UNKNOWN', message: tr(UNEXPECTED) }
 }
 
 const rejectionCode = (error: unknown) => (typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined)
@@ -82,8 +85,8 @@ const rejectionCode = (error: unknown) => (typeof error === 'object' && error !=
 /** Why a `plugin.request` rejected, in words for the error callout. */
 function rejected(error: unknown): string {
   const code = rejectionCode(error)
-  if (typeof code === 'string' && REJECTED[code]) return REJECTED[code]
-  return error instanceof Error && error.message ? short(error.message) : 'The request failed. Try again.'
+  if (typeof code === 'string' && REJECTED[code]) return REJECTED[code]()
+  return error instanceof Error && error.message ? short(error.message) : tr('The request failed. Try again.')
 }
 
 /**
@@ -123,7 +126,7 @@ export async function call<N extends keyof import('orca').PluginRequests>(
     let answer = unwrap((await (timeoutMs ? plugin.request(name, input, { timeoutMs }) : plugin.request(name, input))) as never)
     if (answer.ok) {
       const fitted = fitAnswer(name, answer.data)
-      answer = fitted ? { ok: true, data: fitted.data as never } : { ok: false, code: 'UNKNOWN', message: UNEXPECTED }
+      answer = fitted ? { ok: true, data: fitted.data as never } : { ok: false, code: 'UNKNOWN', message: tr(UNEXPECTED) }
     }
     if (answer.ok) set(panelError, null)
     else if (answer.code === 'CLI_NOT_FOUND' && name !== 'yt.env') void loadEnv()
@@ -135,7 +138,7 @@ export async function call<N extends keyof import('orca').PluginRequests>(
 
 /** Reads `yt.env` into the atoms; picks the first screen. */
 export async function loadEnv(): Promise<void> {
-  const answer = await call('yt.env', {})
+  const answer = await call('yt.env', { locale: locale() })
   if (!answer.ok) {
     set(panelError, answer.message)
     return

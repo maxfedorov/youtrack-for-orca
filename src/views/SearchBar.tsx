@@ -3,6 +3,8 @@ import { appliedQuery, listError, listStatus, loadSavedQueries, quickViewIds, ru
 import type { SavedQuery } from '../protocol'
 import { call, query, server } from '../state'
 import { Combobox, type ComboOption } from './Combobox'
+import { Filters } from './Filters'
+import { tr } from '../../worker/i18n/index.mjs'
 
 /** How long an emptied query waits before it runs: clearing the field and typing anew runs nothing. */
 const CLEARED_MS = 400
@@ -53,8 +55,8 @@ export function savedOptions(saved: readonly SavedQuery[]): ComboOption[] {
   const others = saved.filter((item) => !item.favorite)
   const grouped = favorites.length > 0 && others.length > 0
   return [
-    ...favorites.map((item) => ({ value: item.id, label: `★ ${item.name}`, ...(grouped ? { group: 'Favorites' } : {}) })),
-    ...others.map((item) => ({ value: item.id, label: item.name, ...(grouped ? { group: 'Other saved searches' } : {}) }))
+    ...favorites.map((item) => ({ value: item.id, label: `★ ${item.name}`, ...(grouped ? { group: tr('Favorites') } : {}) })),
+    ...others.map((item) => ({ value: item.id, label: item.name, ...(grouped ? { group: tr('Other saved searches') } : {}) }))
   ]
 }
 
@@ -66,12 +68,12 @@ function QuickViewToggle({ id }: { id: string }) {
   const ids = read(quickViewIds)
   const on = ids.includes(id)
   return on ? (
-    <IconButton icon="remove" label="Remove the quick view" variant="ghost" onPress={() => void setQuickView(id, false)} />
+    <IconButton icon="remove" label={tr('Remove the quick view')} variant="ghost" onPress={() => void setQuickView(id, false)} />
   ) : (
     <IconButton
       icon="add"
-      label="Show as a quick view"
-      tooltip={ids.length >= MAX_QUICK_VIEWS ? `Up to ${MAX_QUICK_VIEWS} quick views` : undefined}
+      label={tr('Show as a quick view')}
+      tooltip={ids.length >= MAX_QUICK_VIEWS ? tr('Up to {max} quick views', { max: MAX_QUICK_VIEWS }) : undefined}
       variant="ghost"
       disabled={ids.length >= MAX_QUICK_VIEWS}
       onPress={() => void setQuickView(id, true)}
@@ -89,10 +91,11 @@ export function SearchBar() {
     <Stack gap="xs">
       <Input
         type="search"
-        label="Query"
+        label={tr('Query')}
+        labelHidden
         value={text}
         invalid={invalid}
-        placeholder="Search issues"
+        placeholder={tr('Search issues')}
         onChange={(value) => {
           set(query, value)
           emptied(value)
@@ -104,11 +107,13 @@ export function SearchBar() {
           {read(listError)}
         </Text>
       ) : null}
+      <Filters />
       {/* A list with a filter, not a Select: an account can see far more saved searches than a Select holds. */}
       <Combobox
-        label="Saved searches"
+        label={tr('Saved searches')}
+        labelHidden
         value={match?.id ?? null}
-        placeholder={unavailable ? 'Saved searches unavailable' : 'Saved searches'}
+        placeholder={unavailable ? tr('Saved searches unavailable') : tr('Saved searches')}
         disabled={unavailable && saved.length === 0}
         options={savedOptions(saved)}
         onChange={(id) => {
@@ -119,28 +124,28 @@ export function SearchBar() {
           match ? (
             <Row gap="xs" align="center">
               <QuickViewToggle id={match.id} />
-              <IconButton icon="star" label={`Saved as ${match.name}`} variant="solid" tone="accent" disabled={invalid} onPress={() => {}} />
+              <IconButton icon="star" label={tr('Saved as {name}', { name: match.name })} variant="solid" tone="accent" disabled={invalid} onPress={() => {}} />
             </Row>
           ) : (
-            <IconButton icon="star" label="Save search" variant="outline" disabled={invalid || !text.trim()} onPress={startNaming} />
+            <IconButton icon="star" label={tr('Save search')} variant="outline" disabled={invalid || !text.trim()} onPress={startNaming} />
           )
         }
       />
       {unavailable ? (
         <Row gap="xs" align="center">
           <Text muted size="sm">
-            Saved searches could not be loaded.
+            {tr('Saved searches could not be loaded.')}
           </Text>
-          <IconButton icon="refresh" label="Reload saved searches" variant="ghost" onPress={() => void loadSavedQueries()} />
+          <IconButton icon="refresh" label={tr('Reload saved searches')} variant="ghost" onPress={() => void loadSavedQueries()} />
         </Row>
       ) : saved.length === 0 ? (
         <Text muted size="sm">
-          Save the current query with ☆
+          {tr('Save the current query with ☆')}
         </Text>
       ) : null}
       {read(naming) ? (
         <Stack gap="xs">
-          <Input label="Search name" maxLength={60} value={read(draftName)} onChange={(value) => set(draftName, value)} onSubmit={() => void saveSearch()} />
+          <Input label={tr('Search name')} maxLength={60} value={read(draftName)} onChange={(value) => set(draftName, value)} onSubmit={() => void saveSearch()} />
           {read(saveError) ? (
             <Text tone="danger" size="sm">
               {read(saveError)}
@@ -148,10 +153,10 @@ export function SearchBar() {
           ) : null}
           <Row gap="xs">
             <Button disabled={!read(draftName).trim()} onPress={() => void saveSearch()}>
-              Save
+              {tr('Save')}
             </Button>
             <Button variant="ghost" onPress={() => set(naming, false)}>
-              Cancel
+              {tr('Cancel')}
             </Button>
           </Row>
         </Stack>

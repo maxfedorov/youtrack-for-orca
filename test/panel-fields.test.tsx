@@ -1,5 +1,6 @@
 import { assert, mount, mockHost, test } from 'orca/testing'
 import * as panel from '../src/panel'
+import { openIssue } from './list'
 
 const ok = <T,>(data: T) => ({ ok: true as const, data })
 const fail = (code: string, message: string) => ({ ok: false as const, error: { code, message } })
@@ -36,7 +37,7 @@ function host(over: Record<string, unknown> = {}) {
 const calls = (h: any, name: string) => h.callsOf('plugin.request').filter((c: any) => c.name === name)
 async function opened(h: any) {
   const view = await mount(panel, { host: h })
-  await view.activateRow(view.find({ type: 'Table' }), 'DEMO-1')
+  await openIssue(view, 'DEMO-1')
   return view
 }
 
@@ -175,6 +176,15 @@ test('a typed value the issue refuses keeps the input and the text, and says why
   await view.unmount()
 })
 
+test('a refusal that names the field later in the sentence, as some languages do, names it once', async () => {
+  const message = 'El campo Points requiere un número entero'
+  const view = await opened(host({ 'yt.issue.setField': fail('INVALID_INPUT', message) }))
+  await edit(view, 'Points')
+  await view.type({ type: 'Input', label: 'Points' }, '1.5', { replace: true, submit: true })
+  assert.ok(view.find({ text: message }))
+  await view.unmount()
+})
+
 test('a long read-only value stays on one line, with the whole text in the tooltip of an info button', async () => {
   const long = 'The fix ships with the next version, and this note gets its number then.'
   const huge = 'x'.repeat(3000)
@@ -196,5 +206,20 @@ test('a long read-only value stays on one line, with the whole text in the toolt
   assert.equal(view.find({ testId: 'field-value:Estimation' }).props.truncate, true)
   assert.equal(view.findAll({ type: 'IconButton' }).filter((b: any) => b.props.icon === 'info').length, 3)
   assert.deepEqual(view.refusals, [])
+  await view.unmount()
+})
+
+test('a field with a name in the language of the account is called by it everywhere, and saved by its own', async () => {
+  const fields = [{ ...detail.fields[0], label: 'Приоритет' }, { ...detail.fields[4], label: 'Баллы' }]
+  const h = host({ 'yt.issue.get': ok({ ...detail, fields }) })
+  const view = await opened(h)
+  assert.ok(view.find({ type: 'Text', text: 'Приоритет' }))
+  assert.equal(view.find({ text: 'Priority' }), null)
+  await view.press(toggle('Приоритет'))
+  await view.press({ type: 'ListItem', label: 'Minor' })
+  assert.deepEqual(calls(h, 'yt.issue.setField').map((c: any) => c.input.field), ['Priority'])
+  await view.press({ type: 'ListItem', label: 'No points' })
+  assert.ok(view.find({ type: 'Input', label: 'Баллы' }))
+  assert.ok(view.find({ type: 'IconButton', label: 'Cancel editing Баллы' }))
   await view.unmount()
 })

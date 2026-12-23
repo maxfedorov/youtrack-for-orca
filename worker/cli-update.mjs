@@ -3,6 +3,7 @@
 // when the panel opens after that; a version the person skipped is not offered again.
 
 import { ok, fail, CODES } from './result.mjs'
+import { tr } from './i18n/index.mjs'
 
 export const CHECK_EVERY_MS = 24 * 60 * 60_000
 const RELEASE = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/
@@ -79,8 +80,8 @@ export function createCliUpdates({ storage, getYoutrack, refreshYoutrack, now })
     /** Upgrades the CLI the way it was installed; the CLI's error says how to do it by hand when it cannot. */
     async upgrade() {
       const youtrack = getYoutrack()
-      if (!youtrack) return fail(CODES.CLI_NOT_FOUND, 'The YouTrack CLI was not found.')
-      if (running) return fail(CODES.UNKNOWN, 'The YouTrack CLI is already being updated.')
+      if (!youtrack) return fail(CODES.CLI_NOT_FOUND, tr('The YouTrack CLI was not found.'))
+      if (running) return fail(CODES.UNKNOWN, tr('The YouTrack CLI is already being updated.'))
       running = true
       try {
         const r = await youtrack.upgrade()

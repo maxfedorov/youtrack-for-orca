@@ -4,6 +4,7 @@ import { articleLine } from '../prompt.mjs'
 import { toArticleDetail, toArticleNodes } from '../mapping.mjs'
 import { ARTICLE_ID, MAX_NEW_COMMENT, MAX_QUERY, capDetail, hasId, invalid, safeHandle, token, unexpected } from './common.mjs'
 import { PROJECT } from './youtrack.mjs'
+import { tr } from '../i18n/index.mjs'
 
 /** Articles read by one scan of a project at most; a larger project shows a note. */
 const MAX_ARTICLE_SCAN = 5000
@@ -92,8 +93,8 @@ export function registerArticleHandlers(ctx) {
     const bad = checkArticle(id)
     if (bad) return invalid(bad)
     const body = typeof text === 'string' ? text.trim() : ''
-    if (!body) return invalid('Enter a comment')
-    if (body.length > MAX_NEW_COMMENT) return invalid(`A comment is at most ${MAX_NEW_COMMENT} characters`)
+    if (!body) return invalid(tr('Enter a comment'))
+    if (body.length > MAX_NEW_COMMENT) return invalid(tr('A comment is at most {max} characters', { max: MAX_NEW_COMMENT }))
     const s = await resolveServer(server)
     if (!s.ok) return s
     const r = await ctx.youtrack.addArticleComment(s.data.alias, id, body)
@@ -121,9 +122,9 @@ export function registerArticleHandlers(ctx) {
     const s = await resolveServer(server)
     if (!s.ok) return s
     const text = articleLine({ server: s.data.alias, id })
-    if (!text) return invalid('This server cannot be named in a command.')
+    if (!text) return invalid(tr('This server cannot be named in a command.'))
     // The terminal must still belong to an agent of this workspace: the panel's list may be stale.
-    if (!(await agents()).some((a) => a.terminalId === terminalId)) return fail(CODES.NOT_FOUND, GONE)
+    if (!(await agents()).some((a) => a.terminalId === terminalId)) return fail(CODES.NOT_FOUND, tr(GONE))
     const r = await host('terminal.sendText', { terminalId, text, enter: false })
     return ok({ accepted: r?.accepted === true })
   })

@@ -22,3 +22,13 @@ test('a removed workspace drops its stored links and tells the panel', async () 
   assert.deepEqual(worker.refusals, [])
   await worker.deactivate()
 })
+
+test("the language of the last panel is back after a restart, before the status bar is drawn", async () => {
+  const { mockHost } = await import('orca/testing')
+  const { locale, setLocale } = await import('../worker/i18n/index.mjs')
+  const worker = await mountWorker(main, { host: mockHost({ storage: { locale: 'ja-JP' } }) })
+  assert.equal(locale(), 'ja-JP')
+  assert.deepEqual(worker.refusals, [])
+  await worker.deactivate()
+  setLocale('en')
+})

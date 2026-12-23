@@ -1,5 +1,6 @@
 /** Shared input checks and the error boundary for every request handler. */
 import { fail, CODES } from '../result.mjs'
+import { tr } from '../i18n/index.mjs'
 
 export const ISSUE_ID = /^[A-Za-z0-9_]+-\d+$/
 /** A readable article id, such as DEMO-A-12. */
@@ -32,19 +33,19 @@ const errorName = (e) => (e instanceof Error ? e.name : typeof e)
  * an `UNKNOWN` failure, so the panel always gets an answer it can show.
  */
 function toAnswer(r) {
-  if (!r || typeof r !== 'object' || typeof r.ok !== 'boolean') return fail(CODES.UNKNOWN, 'The request returned no answer.')
+  if (!r || typeof r !== 'object' || typeof r.ok !== 'boolean') return fail(CODES.UNKNOWN, tr('The request returned no answer.'))
   if (!r.ok) {
     const code = typeof r.error?.code === 'string' && r.error.code ? r.error.code : CODES.UNKNOWN
-    const message = typeof r.error?.message === 'string' && r.error.message ? r.error.message : 'The request failed.'
+    const message = typeof r.error?.message === 'string' && r.error.message ? r.error.message : tr('The request failed.')
     return fail(code, shortMessage(message))
   }
   let text
   try {
     text = JSON.stringify(r.data === undefined ? { ok: true, data: {} } : r)
   } catch {
-    return fail(CODES.UNKNOWN, 'The request returned an answer that cannot be sent.')
+    return fail(CODES.UNKNOWN, tr('The request returned an answer that cannot be sent.'))
   }
-  if (Buffer.byteLength(text, 'utf8') > MAX_ANSWER_BYTES) return fail(CODES.UNKNOWN, 'The answer is too large to show.')
+  if (Buffer.byteLength(text, 'utf8') > MAX_ANSWER_BYTES) return fail(CODES.UNKNOWN, tr('The answer is too large to show.'))
   return JSON.parse(text)
 }
 
@@ -64,7 +65,7 @@ export function guard(fn, { name = 'request', log } = {}) {
       } catch {
         // logging is best effort
       }
-      return fail(CODES.UNKNOWN, e instanceof Error && e.message ? shortMessage(e.message) : 'Something went wrong.')
+      return fail(CODES.UNKNOWN, e instanceof Error && e.message ? shortMessage(e.message) : tr('Something went wrong.'))
     }
   }
 }
@@ -78,7 +79,7 @@ export async function attempt(fn) {
   try {
     return await fn()
   } catch (e) {
-    return fail(CODES.UNKNOWN, e instanceof Error && e.message ? shortMessage(e.message) : 'Something went wrong.')
+    return fail(CODES.UNKNOWN, e instanceof Error && e.message ? shortMessage(e.message) : tr('Something went wrong.'))
   }
 }
 
@@ -112,7 +113,7 @@ export function safePost(orca, name, payload) {
 export const hasId = (raw) => raw !== null && typeof raw === 'object' && !Array.isArray(raw) && typeof raw.idReadable === 'string' && raw.idReadable !== ''
 
 /** Shown when the YouTrack CLI answered with JSON of an unexpected shape. */
-export const unexpected = () => fail(CODES.UNKNOWN, 'The YouTrack CLI returned an unexpected answer.')
+export const unexpected = () => fail(CODES.UNKNOWN, tr('The YouTrack CLI returned an unexpected answer.'))
 
 /** A non-empty string value that cannot be mistaken for a command-line flag. */
 export function token(v, what) {

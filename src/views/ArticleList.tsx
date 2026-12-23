@@ -5,6 +5,7 @@ import {
   toggleArticle, toggleFavorites
 } from '../articleState'
 import { server } from '../state'
+import { tr } from '../../worker/i18n/index.mjs'
 import type { ArticleNode } from '../protocol'
 
 /** Orca draws at most 2000 tree items; deeper branches stop there. */
@@ -43,7 +44,7 @@ function Retry({ message, onRetry }: { message: string; onRetry: () => void }) {
       <Text tone="danger">{message}</Text>
       <Row gap="xs">
         <Button variant="ghost" size="sm" onPress={onRetry}>
-          Retry
+          {tr('Retry')}
         </Button>
       </Row>
     </Stack>
@@ -53,15 +54,15 @@ function Retry({ message, onRetry }: { message: string; onRetry: () => void }) {
 function ArticleTree() {
   const status = read(rootsStatus)
   if (status === 'error') return <Retry message={read(rootsError)} onRetry={() => void loadRoots()} />
-  if (status !== 'ok') return <Skeleton shape="text" lines={5} label="Loading articles" />
-  if (read(roots).length === 0) return <EmptyState title="No articles in this project" />
+  if (status !== 'ok') return <Skeleton shape="text" lines={5} label={tr('Loading articles')} />
+  if (read(roots).length === 0) return <EmptyState title={tr('No articles in this project')} />
   const failed = Object.entries(read(childErrors))
   return (
     <Stack gap="xs">
       {/* A new server or project is a new tree: Orca keeps what was open by item key otherwise. */}
       <Tree
         key={`${read(server)}|${read(project)}`}
-        label="Articles"
+        label={tr('Articles')}
         items={treeItems(read(roots))}
         expanded={read(expanded)}
         selected=""
@@ -70,12 +71,12 @@ function ArticleTree() {
       />
       {failed.length > 0 ? (
         <Text tone="danger" size="sm">
-          {`Sub-articles of ${failed[0][0]} could not be loaded: ${failed[0][1]}`}
+          {tr('Sub-articles of {id} could not be loaded: {error}', { id: failed[0][0], error: failed[0][1] })}
         </Text>
       ) : null}
       {read(rootsCut) ? (
         <Text muted size="sm">
-          {CUT}
+          {tr(CUT)}
         </Text>
       ) : null}
     </Stack>
@@ -85,9 +86,9 @@ function ArticleTree() {
 function Results() {
   const status = read(resultsStatus)
   if (status === 'error') return <Retry message={read(resultsError)} onRetry={() => void runSearch(read(appliedSearch))} />
-  if (status !== 'ok') return <Skeleton shape="text" lines={5} label="Searching articles" />
+  if (status !== 'ok') return <Skeleton shape="text" lines={5} label={tr('Searching articles')} />
   const list = read(results)
-  if (list.length === 0) return <EmptyState title={read(favorites) && !read(appliedSearch) ? 'No favorite articles' : 'No articles found'} />
+  if (list.length === 0) return <EmptyState title={read(favorites) && !read(appliedSearch) ? tr('No favorite articles') : tr('No articles found')} />
   // Drawn like the tree, flat: the id under each title, and the parent after it when there is one.
   const items = list.map((node) => ({
     key: node.id,
@@ -96,10 +97,10 @@ function Results() {
   }))
   return (
     <Stack gap="xs">
-      <Tree label="Articles found" items={items} selected="" onSelect={({ key }: { key: string }) => openArticle(key)} />
+      <Tree label={tr('Articles found')} items={items} selected="" onSelect={({ key }: { key: string }) => openArticle(key)} />
       {read(resultsCut) ? (
         <Text muted size="sm">
-          {CUT}
+          {tr(CUT)}
         </Text>
       ) : null}
     </Stack>
@@ -115,7 +116,7 @@ export function ArticleList() {
         <Retry message={read(projectsError)} onRetry={() => void loadArticles()} />
       ) : (
         <Select
-          label="Project"
+          label={tr('Project')}
           value={read(project) ?? undefined}
           options={list.map((p) => ({ value: p.shortName, label: p.name && p.name !== p.shortName ? `${p.name} (${p.shortName})` : p.shortName }))}
           onChange={(value) => void chooseProject(value)}
@@ -125,14 +126,14 @@ export function ArticleList() {
         One label (the Field's) above one line: the search field takes the whole width, and the star next
         to it is an IconButton of size md, drawn 36 px high like the Input.
       */}
-      <Field label="Search articles">
+      <Field label={tr('Search articles')}>
         <Box direction="row" gap="xs" align="center">
           <Box grow>
             <Input
               type="search"
-              label="Search articles"
+              label={tr('Search articles')}
               labelHidden
-              placeholder="Search articles"
+              placeholder={tr('Search articles')}
               value={read(searchText)}
               onChange={(value) => {
                 set(searchText, value)
@@ -144,7 +145,7 @@ export function ArticleList() {
           </Box>
           <IconButton
             icon="star"
-            label="Favorite articles"
+            label={tr('Favorite articles')}
             size="md"
             variant={read(favorites) ? 'solid' : 'outline'}
             tone={read(favorites) ? 'accent' : undefined}
@@ -152,7 +153,7 @@ export function ArticleList() {
           />
         </Box>
       </Field>
-      {read(project) ? searching() ? <Results /> : <ArticleTree /> : read(projectsError) ? null : list.length === 0 && read(rootsStatus) === 'ok' ? <EmptyState title="No projects" /> : <Skeleton shape="text" lines={5} label="Loading articles" />}
+      {read(project) ? searching() ? <Results /> : <ArticleTree /> : read(projectsError) ? null : list.length === 0 && read(rootsStatus) === 'ok' ? <EmptyState title={tr('No projects')} /> : <Skeleton shape="text" lines={5} label={tr('Loading articles')} />}
     </Stack>
   )
 }

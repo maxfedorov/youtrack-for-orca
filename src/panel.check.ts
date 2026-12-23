@@ -31,7 +31,12 @@ const requests = {
   'yt.issues.search': ok({ issues: [issue(1), issue(2), issue(3)], hasMore: false, total: 3 }),
   'yt.savedQueries': ok([{ id: 's1', name: 'My open issues', query }]),
   'yt.links': ok({}),
-  'yt.setQuery': ok({})
+  'yt.setQuery': ok({}),
+  'yt.filters': ok({
+    fields: [{ id: 'Assignee', label: 'Assignee', user: true }, { id: 'Stage', label: 'Stage' }],
+    terms: [{ field: 'Stage', values: ['Develop', 'Review'], start: 8, end: 30 }],
+    editable: true
+  })
 }
 const withEnv = (over: Record<string, unknown>) => ({ ...requests, 'yt.env': ok({ ...env.data, ...over }) })
 

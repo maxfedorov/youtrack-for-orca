@@ -1,5 +1,6 @@
 import { assert, mount, mockHost, test } from 'orca/testing'
 import * as panel from '../src/panel'
+import { listOf } from './list'
 
 const ok = <T,>(data: T) => ({ ok: true as const, data })
 const server = (alias: string, status = 'authenticated') => ({ alias, url: `https://${alias}.example.com`, active: false, status })
@@ -207,7 +208,7 @@ test('header add button opens the add-server form and back returns to the list',
   assert.ok(view.find({ type: 'Input', label: 'Server URL' }))
   await view.press({ role: 'button', text: '← Back' })
   assert.equal(view.find({ text: 'Add a YouTrack server' }), null)
-  assert.ok(view.find({ type: 'Table' }) || view.find({ type: 'EmptyState' }))
+  assert.ok(listOf(view) || view.find({ type: 'EmptyState' }))
   await view.unmount()
 })
 
@@ -342,7 +343,7 @@ test('check again finds a server added while its sign-in post was lost', async (
   added = true
   await view.press({ role: 'button', text: 'Check again' })
   assert.equal(view.find(waiting), null)
-  assert.ok(view.find({ type: 'Table' }) || view.find({ type: 'EmptyState' }))
+  assert.ok(listOf(view) || view.find({ type: 'EmptyState' }))
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })

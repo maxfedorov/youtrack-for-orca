@@ -4,6 +4,7 @@ import { call, goBack, refreshTick, section, server, view } from '../state'
 import { openInBrowser, openLinked } from './IssueRowActions'
 import { CommentBox } from './CommentBox'
 import { when } from './IssueDetail'
+import { tr } from '../../worker/i18n/index.mjs'
 import type { Agent, ArticleDetail as Detail } from '../protocol'
 
 type Status = 'idle' | 'loading' | 'ok' | 'error'
@@ -45,7 +46,7 @@ export async function loadAgents(): Promise<void> {
   }
 }
 
-const agentName = (a: Agent) => a.title || a.agent || 'the agent'
+const agentName = (a: Agent) => a.title || a.agent || tr('the agent')
 
 async function sendToAgent(id: string): Promise<void> {
   const alias = read(server)
@@ -56,7 +57,7 @@ async function sendToAgent(id: string): Promise<void> {
   set(sendError, '')
   const answer = await call('yt.article.send', { server: alias, id, terminalId: agent.terminalId })
   set(sending, false)
-  if (answer.ok && !answer.data.accepted) set(sendError, 'The agent did not take the text.')
+  if (answer.ok && !answer.data.accepted) set(sendError, tr('The agent did not take the text.'))
   else if (!answer.ok) {
     set(sendError, answer.message)
     if (answer.code === 'NOT_FOUND') void loadAgents()
@@ -80,7 +81,7 @@ async function load(id: string): Promise<void> {
   if (mine !== seq) return
   if (answer.ok && !drawable(answer.data)) {
     set(tooLarge, answer.data.url)
-    set(failure, 'This article is too large to show here. Open it in the browser.')
+    set(failure, tr('This article is too large to show here. Open it in the browser.'))
     set(status, 'error')
   } else if (answer.ok) {
     set(detail, answer.data)
@@ -121,9 +122,9 @@ function Comments({ article }: { article: Detail }) {
   return (
     <Stack gap="sm">
       <Separator />
-      <Heading level={3}>Comments</Heading>
+      <Heading level={3}>{tr('Comments')}</Heading>
       {article.comments.length === 0 ? (
-        <Text muted>No comments</Text>
+        <Text muted>{tr('No comments')}</Text>
       ) : (
         article.comments.map((comment, index) => {
           const key = comment.id && !seen.has(comment.id) ? comment.id : `${comment.id}#${index}`
@@ -131,7 +132,7 @@ function Comments({ article }: { article: Detail }) {
           return (
             <Stack key={key} gap="xs">
               <Row gap="xs" align="center">
-                <Text weight="medium">{comment.author.fullName || comment.author.login || 'Unknown author'}</Text>
+                <Text weight="medium">{comment.author.fullName || comment.author.login || tr('Unknown author')}</Text>
                 {comment.created > 0 ? (
                   <Text muted size="sm">
                     {when(comment.created)}
@@ -141,7 +142,7 @@ function Comments({ article }: { article: Detail }) {
               <Markdown content={comment.textMd} />
               {comment.truncated ? (
                 <Text muted size="sm">
-                  This comment is cut short.
+                  {tr('This comment is cut short.')}
                 </Text>
               ) : null}
             </Stack>
@@ -174,19 +175,19 @@ function SendToAgent({ id }: { id: string }) {
       <Row gap="xs" align="end" wrap>
         {list.length > 1 ? (
           <Select
-            label="Agent"
+            label={tr('Agent')}
             value={read(agentChoice) ?? undefined}
             options={list.map((a) => ({ value: a.terminalId, label: agentName(a) }))}
             onChange={(value) => set(agentChoice, value)}
           />
         ) : null}
         <Button variant="outline" size="sm" icon="agent" disabled={none || read(sending)} onPress={() => void sendToAgent(id)}>
-          Send to agent
+          {tr('Send to agent')}
         </Button>
       </Row>
       {none ? (
         <Text muted size="sm">
-          {read(agentsError) || 'No agent is open in this workspace.'}
+          {read(agentsError) || tr('No agent is open in this workspace.')}
         </Text>
       ) : read(sendError) ? (
         <Text tone="danger" size="sm">
@@ -199,8 +200,8 @@ function SendToAgent({ id }: { id: string }) {
 
 function Body({ article }: { article: Detail }) {
   const name = (u: { login: string; fullName: string }) => u.fullName || u.login
-  const created = [article.reporter ? `Created by ${name(article.reporter)}` : 'Created', article.created > 0 ? when(article.created) : '']
-  const changed = [article.updatedBy ? `Updated by ${name(article.updatedBy)}` : 'Updated', article.updated > 0 ? when(article.updated) : '']
+  const created = [article.reporter ? tr('Created by {name}', { name: name(article.reporter) }) : tr('Created'), article.created > 0 ? when(article.created) : '']
+  const changed = [article.updatedBy ? tr('Updated by {name}', { name: name(article.updatedBy) }) : tr('Updated'), article.updated > 0 ? when(article.updated) : '']
   return (
     <Stack gap="sm">
       {article.path.length > 0 ? (
@@ -219,7 +220,7 @@ function Body({ article }: { article: Detail }) {
       ) : null}
       <Row gap="xs" align="center" justify="between">
         <Text weight="semibold">{article.id}</Text>
-        <IconButton icon="open-external" label="Open in browser" variant="ghost" onPress={() => void openInBrowser(article.url)} />
+        <IconButton icon="open-external" label={tr('Open in browser')} variant="ghost" onPress={() => void openInBrowser(article.url)} />
       </Row>
       <Heading level={1}>{article.summary}</Heading>
       {article.reporter || article.created > 0 ? (
@@ -235,33 +236,33 @@ function Body({ article }: { article: Detail }) {
       {article.truncated || article.commentsOmitted ? (
         <Callout tone="neutral">
           <Stack gap="xs">
-            <Text>This article is too long to show in full. Open it in the browser to see everything.</Text>
+            <Text>{tr('This article is too long to show in full. Open it in the browser to see everything.')}</Text>
             <Row gap="xs">
               <Button variant="outline" size="sm" onPress={() => void openInBrowser(article.url)}>
-                Open in browser
+                {tr('Open in browser')}
               </Button>
             </Row>
           </Stack>
         </Callout>
       ) : null}
       <SendToAgent id={article.id} />
-      {article.contentMd ? <Markdown content={article.contentMd} /> : <Text muted>No content</Text>}
-      <Section title="Sub-articles">
+      {article.contentMd ? <Markdown content={article.contentMd} /> : <Text muted>{tr('No content')}</Text>}
+      <Section title={tr('Sub-articles')}>
         {article.children.map((child) => (
           <ListItem key={`child:${child.id}`} title={child.summary || child.id} description={child.id} onPress={() => openArticle(child.id)} />
         ))}
       </Section>
-      <Section title="Mentioned articles">
+      <Section title={tr('Mentioned articles')}>
         {article.mentionedArticles.map((other) => (
           <ListItem key={`article:${other.id}`} title={other.summary || other.id} description={other.id} onPress={() => openArticle(other.id)} />
         ))}
       </Section>
-      <Section title="Mentioned issues">
+      <Section title={tr('Mentioned issues')}>
         {article.mentionedIssues.map((issue) => (
           <ListItem
             key={`issue:${issue.id}`}
             title={`${issue.id} ${issue.summary}`}
-            description={issue.resolved ? 'Resolved' : undefined}
+            description={issue.resolved ? tr('Resolved') : undefined}
             onPress={() => openLinked(issue.id)}
           />
         ))}
@@ -269,7 +270,7 @@ function Body({ article }: { article: Detail }) {
       {article.attachments.length > 0 ? (
         <Stack gap="xs">
           <Separator />
-          <Heading level={3}>Attachments</Heading>
+          <Heading level={3}>{tr('Attachments')}</Heading>
           {article.attachments.map((name, index) => (
             <Text key={`${name}#${index}`} muted size="sm">
               {name}
@@ -290,11 +291,11 @@ export function ArticleDetail({ id }: { id: string }) {
     <Stack gap="sm">
       <Row gap="xs" align="center">
         <Button variant="ghost" size="sm" onPress={() => back()}>
-          ← Back
+          {tr('← Back')}
         </Button>
         {read(view).back && read(view).back?.kind !== 'list' ? (
           <Button variant="ghost" size="sm" onPress={() => back(true)}>
-            Article list
+            {tr('Article list')}
           </Button>
         ) : null}
       </Row>
@@ -304,11 +305,11 @@ export function ArticleDetail({ id }: { id: string }) {
             <Text>{read(failure)}</Text>
             {read(tooLarge) ? (
               <Button variant="outline" size="sm" onPress={() => void openInBrowser(read(tooLarge) ?? '')}>
-                Open in browser
+                {tr('Open in browser')}
               </Button>
             ) : (
               <Button variant="ghost" onPress={() => void load(id)}>
-                Retry
+                {tr('Retry')}
               </Button>
             )}
           </Stack>
@@ -316,7 +317,7 @@ export function ArticleDetail({ id }: { id: string }) {
       ) : state === 'ok' && article && article.id === id ? (
         <Body article={article} />
       ) : (
-        <Skeleton shape="text" lines={6} label="Loading article" />
+        <Skeleton shape="text" lines={6} label={tr('Loading article')} />
       )}
     </Stack>
   )

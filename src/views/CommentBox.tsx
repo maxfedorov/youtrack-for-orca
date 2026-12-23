@@ -1,5 +1,6 @@
 import { Button, Field, Row, Stack, Text, Textarea, atom, read, update } from 'orca'
 import { call, server } from '../state'
+import { tr } from '../../worker/i18n/index.mjs'
 
 /** Longest comment the worker accepts. */
 export const MAX_COMMENT = 10_000
@@ -32,7 +33,7 @@ async function send(id: string, reload: (id: string) => unknown, request: Commen
   if (answer.ok) {
     patch(key, EMPTY)
   } else if (answer.code === 'TIMEOUT') {
-    patch(key, { busy: false, note: MAY_HAVE_POSTED })
+    patch(key, { busy: false, note: tr(MAY_HAVE_POSTED) })
   } else {
     patch(key, { busy: false, error: answer.message })
     return
@@ -49,9 +50,9 @@ export function CommentBox({ id, onPosted, request = 'yt.issue.comment' }: { id:
   const state = stateOf(key)
   return (
     <Stack gap="xs">
-      <Field label="Add comment">
+      <Field label={tr('Add comment')}>
         <Textarea
-          label="Add comment"
+          label={tr('Add comment')}
           labelHidden
           rows={3}
           value={state.text}
@@ -67,7 +68,7 @@ export function CommentBox({ id, onPosted, request = 'yt.issue.comment' }: { id:
       </Field>
       <Row gap="xs" align="center">
         <Button variant="outline" size="sm" disabled={state.busy || !state.text.trim()} onPress={() => void send(id, onPosted, request)}>
-          Send
+          {tr('Send')}
         </Button>
         {state.error ? (
           <Text tone="danger" size="sm">

@@ -1,4 +1,4 @@
-import { Button, Callout, plugin, read, set, Stack, Tab, Tabs, Text, type PanelContext } from 'orca'
+import { Button, Callout, env as orca, plugin, read, set, Stack, Tab, Tabs, Text, type PanelContext } from 'orca'
 import { env, loadEnv, notice, panelError, section, view } from './state'
 import { loadCurrent, loadLinks } from './listState'
 import { postedUrl } from './shapes'
@@ -12,9 +12,11 @@ import { ArticleList } from './views/ArticleList'
 import { ArticleDetail, loadAgents } from './views/ArticleDetail'
 import { onAdded, authUrl, AddServer, Setup } from './views/Setup'
 import { loadCliUpdate, onUpgraded } from './views/CliUpdate'
+import { setLocale, tr } from '../worker/i18n/index.mjs'
 
 /** Runs once before the first render. */
 export function setup(ctx: PanelContext): void {
+  setLocale(orca.locale)
   ctx.subscriptions.push(
     plugin.on('yt.servers.authUrl', (payload) => {
       const url = postedUrl(payload)
@@ -76,7 +78,7 @@ export default function Panel() {
             <Text>{error}</Text>
             {read(env) ? null : (
               <Button variant="ghost" onPress={() => void loadEnv()}>
-                Retry
+                {tr('Retry')}
               </Button>
             )}
           </Stack>
@@ -87,15 +89,15 @@ export default function Panel() {
           <Stack gap="xs">
             <Text>{read(notice) ?? ''}</Text>
             <Button variant="ghost" onPress={() => set(notice, null)}>
-              Dismiss
+              {tr('Dismiss')}
             </Button>
           </Stack>
         </Callout>
       ) : null}
       {read(view).kind === 'list' ? (
-        <Tabs label="Section" value={read(section)} onChange={(value) => set(section, value === 'articles' ? 'articles' : 'issues')}>
-          <Tab value="issues" label="Issues" />
-          <Tab value="articles" label="Articles" />
+        <Tabs label={tr('Section')} value={read(section)} onChange={(value) => set(section, value === 'articles' ? 'articles' : 'issues')}>
+          <Tab value="issues" label={tr('Issues')} />
+          <Tab value="articles" label={tr('Articles')} />
         </Tabs>
       ) : null}
       <Screen />

@@ -1,6 +1,7 @@
 import { Box, IconButton, Row, Stack, Text, atom, read, set } from 'orca'
 import { call, server } from '../state'
 import { refreshIssue } from './CommandBar'
+import { tr } from '../../worker/i18n/index.mjs'
 import type { IssueDetail } from '../protocol'
 
 /** A tag being removed, or the last removal that failed, on which issue (`server|id`); null when none. */
@@ -14,7 +15,7 @@ async function remove(issue: IssueDetail, tag: string): Promise<void> {
   const answer = await call('yt.issue.removeTag', { server: alias, id: issue.id, tag })
   if (read(removing)?.key !== key) return
   if (!answer.ok) {
-    set(removing, { key, tag, busy: false, error: answer.code === 'FORBIDDEN' ? 'You cannot remove tags from this issue.' : answer.message })
+    set(removing, { key, tag, busy: false, error: answer.code === 'FORBIDDEN' ? tr('You cannot remove tags from this issue.') : answer.message })
     return
   }
   set(removing, null)
@@ -40,7 +41,7 @@ export function IssueTags({ issue }: { issue: IssueDetail }) {
                 {tag}
               </Text>
             </Box>
-            <IconButton icon="close" label={`Remove tag ${tag}`} variant="ghost" size="xs" disabled={mine?.busy} onPress={() => void remove(issue, tag)} />
+            <IconButton icon="close" label={tr('Remove tag {tag}', { tag })} variant="ghost" size="xs" disabled={mine?.busy} onPress={() => void remove(issue, tag)} />
           </Box>
         ))}
       </Row>
