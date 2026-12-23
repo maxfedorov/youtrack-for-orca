@@ -1,5 +1,6 @@
 import { assert, hostError, mount, mockHost, test } from 'orca/testing'
 import * as panel from '../src/panel'
+import { listOf, openIssue, rowsOf } from './list'
 import { optionsOf } from './combo'
 
 const ok = <T,>(data: T) => ({ ok: true as const, data })
@@ -43,7 +44,6 @@ function switchable(answer: (name: string) => unknown) {
   )
   return { state, requests }
 }
-const table = { type: 'Table' }
 const danger = (view: any) => view.findAll({ type: 'Callout' }).filter((c: any) => c.props.tone === 'danger')
 const clean = (view: any) => {
   assert.deepEqual(view.errors, [])
@@ -63,7 +63,7 @@ for (const code of ['unavailable', 'timeout', 'action_failed']) {
     state.broken = false
     await view.press({ role: 'button', text: 'Retry' })
     clean(view)
-    assert.deepEqual(view.rowsOf(view.find(table)), ['DEMO-1', 'DEMO-2'])
+    assert.deepEqual(rowsOf(view), ['DEMO-1', 'DEMO-2'])
     assert.equal(danger(view).length, 0)
     await view.unmount()
   })
@@ -81,7 +81,7 @@ test('the worker going away after the list loaded: each screen shows an error wi
   state.broken = false
   await view.press({ role: 'button', text: 'Retry' })
   state.broken = true
-  await view.activateRow(view.find(table), 'DEMO-1')
+  await openIssue(view, 'DEMO-1')
   clean(view)
   assert.equal(danger(view).length, 1)
   assert.ok(view.find({ role: 'button', text: 'Retry' }))
@@ -97,7 +97,7 @@ test('the worker going away after the list loaded: each screen shows an error wi
   await view.press({ role: 'button', text: '← Back' })
   await view.press({ role: 'button', text: '← Back' })
   clean(view)
-  assert.ok(view.find(table))
+  assert.ok(listOf(view))
   await view.unmount()
 })
 
@@ -134,12 +134,12 @@ for (const [label, answer] of GARBAGE) {
 
   test(`issue detail answering ${label}: an error with Retry and Back`, async () => {
     const view = await mount(panel, { host: mockHost({ requests: { ...healthy, 'yt.issue.get': answer } }) })
-    await view.activateRow(view.find(table), 'DEMO-1')
+    await openIssue(view, 'DEMO-1')
     clean(view)
     assert.equal(danger(view).length, 1)
     assert.ok(view.find({ role: 'button', text: 'Retry' }))
     await view.press({ role: 'button', text: '← Back' })
-    assert.ok(view.find(table))
+    assert.ok(listOf(view))
     clean(view)
     await view.unmount()
   })
@@ -147,7 +147,7 @@ for (const [label, answer] of GARBAGE) {
   test(`start answering ${label}: no crash, an error is shown`, async () => {
     const requests = { ...healthy, 'yt.start.prepare': answer }
     const view = await mount(panel, { host: mockHost({ requests }) })
-    await view.activateRow(view.find(table), 'DEMO-1')
+    await openIssue(view, 'DEMO-1')
     await view.press({ role: 'button', text: 'Start →' })
     clean(view)
     assert.ok(view.find({ role: 'button', text: 'Retry' }))
@@ -155,7 +155,7 @@ for (const [label, answer] of GARBAGE) {
 
     const later = { ...healthy, 'yt.refs.search': answer, 'yt.start.run': answer }
     const start = await mount(panel, { host: mockHost({ requests: later }) })
-    await start.activateRow(start.find(table), 'DEMO-1')
+    await openIssue(start, 'DEMO-1')
     await start.press({ role: 'button', text: 'Start →' })
     await start.press({ testId: 'Create from:toggle' })
     await start.type({ type: 'Input', label: 'Filter Create from' }, 'ma')
@@ -196,7 +196,7 @@ test('an issue too large to draw shows an error with Open in browser instead of 
   const comments = Array.from({ length: 12 }, (_, i) => ({ id: `c${i}`, author: { login: 'a', fullName: 'A' }, created: i, textMd: 'x'.repeat(50_000) }))
   const huge = { ...detail(1), descriptionMd: 'y'.repeat(70_000), comments }
   const view = await mount(panel, { host: mockHost({ requests: { ...healthy, 'yt.issue.get': ok(huge) } }) })
-  await view.activateRow(view.find(table), 'DEMO-1')
+  await openIssue(view, 'DEMO-1')
   clean(view)
   assert.ok(view.find({ text: 'This issue is too large to show here. Open it in the browser.' }))
   assert.ok(view.find({ role: 'button', text: 'Open in browser' }))
@@ -221,8 +221,8 @@ test('duplicate issue and comment ids are drawn once each without a refused rend
     host: mockHost({ requests: { ...healthy, 'yt.issues.search': ok({ issues: rows, hasMore: false, total: 3 }), 'yt.issue.get': ok(withComments) } })
   })
   clean(view)
-  assert.deepEqual(view.rowsOf(view.find(table)), ['DEMO-1', 'DEMO-2'])
-  await view.activateRow(view.find(table), 'DEMO-1')
+  assert.deepEqual(rowsOf(view), ['DEMO-1', 'DEMO-2'])
+  await openIssue(view, 'DEMO-1')
   clean(view)
   for (const n of [1, 2, 3, 4]) assert.ok(view.find({ type: 'Markdown', content: `Comment ${n}` }) ?? view.find({ text: `Comment ${n}` }), `comment ${n}`)
   await view.unmount()
@@ -262,11 +262,11 @@ test('the start form loads again for the same issue on another server', async ()
     }
   })
   const view = await mount(panel, { host })
-  await view.activateRow(view.find(table), 'DEMO-1')
+  await openIssue(view, 'DEMO-1')
   await view.press({ role: 'button', text: 'Start →' })
   await view.select({ type: 'Select', label: 'Server' }, 'other')
-  assert.ok(view.find(table))
-  await view.activateRow(view.find(table), 'DEMO-1')
+  assert.ok(listOf(view))
+  await openIssue(view, 'DEMO-1')
   await view.press({ role: 'button', text: 'Start →' })
   const prepares = host.callsOf('plugin.request').filter((c: any) => c.name === 'yt.start.prepare').map((c: any) => c.input.server)
   assert.deepEqual(prepares, ['main', 'other'])

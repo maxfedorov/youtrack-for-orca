@@ -16,7 +16,7 @@ export async function openCombo(view: any, label: string): Promise<void> {
 export async function optionsOf(view: any, label: string): Promise<{ value: string; label: string; description?: string }[]> {
   const wasOpen = isOpen(view, label)
   await openCombo(view, label)
-  const list = view.findAll({ type: 'ListItem' }).filter((item: any) => !String(item.key).endsWith(':toggle')).map((item: any) => ({
+  const list = view.findAll({ type: 'ListItem' }).filter((item: any) => !/:toggle$|^issue:/.test(String(item.key))).map((item: any) => ({
     value: item.key,
     label: item.props.title,
     ...(item.props.description ? { description: item.props.description } : {})

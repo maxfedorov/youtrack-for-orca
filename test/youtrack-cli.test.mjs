@@ -58,7 +58,7 @@ test('listIssues builds argv', async () => {
   const yt = createYoutrack({ bin: 'youtrack', run })
   const r = await yt.listIssues('work', 'for: me', 0, 50)
   assert.deepEqual(r, { ok: true, data: [] })
-  assert.deepEqual(run.calls[0].args, ['--server', 'work', 'issue', 'list', '--query', 'for: me', '--limit', '50', '--offset', '0', '--fields', 'idReadable,summary,created,updated,resolved,State,Priority,Assignee', '--json', '--quiet'])
+  assert.deepEqual(run.calls[0].args, ['--server', 'work', 'issue', 'list', '--query', 'for: me', '--limit', '50', '--offset', '0', '--fields', 'idReadable,summary,created,updated,resolved,State,Priority,Assignee,customFields(name,$type,value(name,localizedName,color(background),login,fullName,text,presentation,minutes,$type))', '--json', '--quiet'])
   assert.equal(run.calls[0].opts.timeoutMs, 15000)
 })
 
@@ -81,7 +81,7 @@ test('other methods build argv', async () => {
   await yt.version()
   await yt.instances()
   assert.deepEqual(run.calls.map((c) => c.args), [
-    ['--server', 'work', 'issue', 'view', 'DEMO-1', '-f', 'tags(name),reporter(login,fullName),customFields(name,value(name,login,fullName,text,presentation,minutes,$type),$type,projectCustomField(emptyFieldText,canBeEmpty,field(fieldType(id)))),mentionedArticles(idReadable,summary)', '--json', '--quiet'],
+    ['--server', 'work', 'issue', 'view', 'DEMO-1', '-f', 'tags(name),reporter(login,fullName),customFields(name,value(name,localizedName,color(background),login,fullName,text,presentation,minutes,$type),$type,projectCustomField(emptyFieldText,canBeEmpty,field(localizedName,fieldType(id)))),mentionedArticles(idReadable,summary)', '--json', '--quiet'],
     ['--server', 'work', 'issue', 'comment', 'list', 'DEMO-1', '--json', '--quiet'],
     ['--server', 'work', 'raw', '/api/savedQueries', '--fields', 'id,name,query,pinned', '--paginate', '--json', '--quiet'],
     ['--server', 'work', 'issue', 'field', 'list', '--json', '--quiet', '--', '-3-9'],
@@ -325,7 +325,7 @@ test('listIssues reads the column fields after the fixed ones', async () => {
   const run = fakeRun({ '--server work issue list': { stdout: '[]' } })
   const yt = createYoutrack({ bin: 'youtrack', run })
   await yt.listIssues('work', 'q', 0, 5, ['Fix versions', 'State'])
-  assert.equal(run.calls[0].args[run.calls[0].args.indexOf('--fields') + 1], 'idReadable,summary,created,updated,resolved,State,Priority,Assignee,Fix versions')
+  assert.equal(run.calls[0].args[run.calls[0].args.indexOf('--fields') + 1], 'idReadable,summary,created,updated,resolved,State,Priority,Assignee,Fix versions,customFields(name,$type,value(name,localizedName,color(background),login,fullName,text,presentation,minutes,$type))')
 })
 
 test('updateIssue sends the summary as one argument and the description on standard input', async () => {
@@ -416,7 +416,7 @@ test('the issue view asks for the type of each field and whether it may be empty
   const run = fakeRun({ '--server work issue view': { stdout: '{"idReadable":"DEMO-1"}' } })
   await createYoutrack({ bin: 'youtrack', run }).viewIssue('work', 'DEMO-1')
   const f = run.calls[0].args[run.calls[0].args.indexOf('-f') + 1]
-  assert.match(f, /projectCustomField\(emptyFieldText,canBeEmpty,field\(fieldType\(id\)\)\)/)
+  assert.match(f, /projectCustomField\(emptyFieldText,canBeEmpty,field\(localizedName,fieldType\(id\)\)\)/)
 })
 
 test('removeTag puts the issue and the tag after --, as a write', async () => {
@@ -483,4 +483,13 @@ test('addArticleComment passes the text as one --text= argument, then -- and the
   assert.deepEqual(await yt.addArticleComment('work', 'DEMO-A-1', '-x\ny'), { ok: true, data: {} })
   assert.deepEqual(run.calls[0].args, ['--server', 'work', 'article', 'comment', 'create', '--text=-x\ny', '--json', '--quiet', '--', 'DEMO-A-1'])
   assert.equal(run.calls[0].opts.timeoutMs, 30_000)
+})
+
+test('filterFields reads every field a server filters by, with its type', async () => {
+  const run = fakeRun({ '--server work raw': { stdout: '[{"id":"project"}]' } })
+  const r = await createYoutrack({ bin: 'youtrack', run }).filterFields('work')
+  assert.deepEqual(r, { ok: true, data: [{ id: 'project' }] })
+  assert.deepEqual(run.calls[0].args, [
+    '--server', 'work', 'raw', '/api/filterFields', '--fields', 'id,name,$type,customField(name,localizedName,fieldType(id))', '--paginate', '--json', '--quiet'
+  ])
 })

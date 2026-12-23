@@ -48,7 +48,7 @@ export function toValues(raw, limit) {
       continue
     }
     const name = named(v.name, MAX_VALUE_NAME)
-    if (name) values.push({ name })
+    if (name) values.push(typeof v.localizedName === 'string' && v.localizedName && v.localizedName !== name ? { name, label: v.localizedName.slice(0, MAX_VALUE_NAME) } : { name })
   }
   return { values, cut: list.length >= limit }
 }

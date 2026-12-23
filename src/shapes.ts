@@ -35,6 +35,9 @@ export const COMMENTS_FAILED = 'Comments could not be loaded.'
 const id = (v: unknown) => typeof v === 'string' && v !== ''
 const or = <T,>(c: Check, v: unknown, fallback: T) => (c(v) ? v : fallback)
 
+const TONES: unknown[] = ['danger', 'warning', 'success']
+const fixValue = (v: Obj): Obj => ({ name: v.name, ...(id(v.label) ? { label: v.label } : {}), ...(TONES.includes(v.tone) ? { tone: v.tone } : {}) })
+
 /** A part of an answer of an unexpected shape becomes n/a (or is left out); the other parts stay. */
 function fixRow(v: Obj): Obj {
   const out: Obj = {
@@ -47,6 +50,7 @@ function fixRow(v: Obj): Obj {
   for (const key of ['state', 'priority'] as const) {
     if (v[key] === undefined) delete out[key]
     else if (!value(v[key])) out[key] = { name: NOT_AVAILABLE }
+    else out[key] = fixValue(v[key] as Obj)
   }
   if (v.assignee === undefined) delete out.assignee
   else if (!user(v.assignee)) out.assignee = { login: '', fullName: NOT_AVAILABLE }
@@ -79,7 +83,7 @@ function fixDetail(v: Obj): Obj {
   const out: Obj = { ...fixRow(v) }
   out.fields = (Array.isArray(v.fields) ? v.fields : [])
     .filter((f): f is Obj => isObj(f) && id(f.name))
-    .map((f) => ({ ...fixMeta(f), value: str(f.value) ? f.value : NOT_AVAILABLE }))
+    .map((f) => ({ ...fixMeta(f), ...(id(f.label) ? { label: f.label } : {}), value: str(f.value) ? f.value : NOT_AVAILABLE }))
   out.tags = (Array.isArray(v.tags) ? v.tags : []).filter((t): t is string => id(t))
   if (!user(v.reporter)) delete out.reporter
   if (Array.isArray(v.links)) {
@@ -111,6 +115,9 @@ const fixIssues = (v: Obj): Obj => {
   if (!num(v.total)) delete out.total
   if (Array.isArray(v.columns)) out.columns = (v.columns as unknown[]).filter((c): c is string => id(c))
   else delete out.columns
+  if (Array.isArray(v.status)) out.status = (v.status as unknown[]).filter((c): c is string => id(c))
+  else delete out.status
+  out.labels = strings(v.labels)
   return out
 }
 
@@ -159,8 +166,9 @@ function fixPrepare(v: Obj): Obj {
   out.defaultTemplateId = templates.some((t) => t.id === v.defaultTemplateId) ? v.defaultTemplateId : (templates[0]?.id ?? null)
   const f = isObj(v.finish) ? v.finish : {}
   const fields = keep(f.fields, shape({ name: id })).map((x) => {
-    const values = keep((x as Obj).values, id) as string[]
-    return { name: (x as Obj).name, values, state: values.includes((x as Obj).state as string) ? (x as Obj).state : '' }
+    const { name, label, values: raw, labels, state } = x as Obj
+    const values = keep(raw, id) as string[]
+    return { name, ...(id(label) ? { label } : {}), values, labels: strings(labels), state: values.includes(state as string) ? state : '' }
   }).filter((x) => x.values.length > 0)
   out.finish = {
     comment: f.comment === true,
@@ -250,6 +258,15 @@ const REPAIRS: Record<string, { core: Check; fix: (v: Obj) => unknown }> = {
       return out
     }
   },
+  'yt.fields': {
+    core: shape({ columns: Array.isArray }),
+    fix: (v) => {
+      const out: Obj = { columns: keep(v.columns, id), fields: keep(v.fields, shape({ name: id })), status: keep(v.status, id), statusField: id(v.statusField) ? v.statusField : null }
+      if (str(v.fieldsError)) out.fieldsError = v.fieldsError
+      return out
+    }
+  },
+  'yt.fields.show': { core: shape({ columns: Array.isArray }), fix: (v) => ({ columns: keep(v.columns, id) }) },
   'yt.skill.install': { core: isObj, fix: (v) => ({ messages: keep(v.messages, id) }) },
   'yt.projects': {
     core: shape({ projects: Array.isArray }),

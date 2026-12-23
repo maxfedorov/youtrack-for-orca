@@ -1,6 +1,6 @@
 import { test, assert } from 'orca/testing'
 import { readFileSync } from 'node:fs'
-import { toIssueRow, toIssueDetail, toSavedQuery, toServer, toServers, toSavedQueries, toListedFields, toArticleNodes, toArticleDetail } from '../worker/mapping.mjs'
+import { toIssueRow, toIssueDetail, toSavedQuery, toServer, toServers, toSavedQueries, toListedFields, toArticleNodes, toArticleDetail, toneOf } from '../worker/mapping.mjs'
 
 const load = (name) =>
   JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'))
@@ -37,7 +37,7 @@ test('rows are strict JSON without undefined values', () => {
   }
 })
 
-test('maps assignee, color and unresolved', () => {
+test('maps assignee, localized names, tones and unresolved', () => {
   const raw = {
     idReadable: 'DEMO-9',
     summary: 's',
@@ -45,15 +45,15 @@ test('maps assignee, color and unresolved', () => {
     resolved: null,
     customFields: [
       { name: 'Assignee', value: { login: 'demo', fullName: 'Demo User', id: 'x' } },
-      { name: 'State', value: { name: 'Open', color: { id: '1' } } },
-      { name: 'Priority', value: { name: 'Major', color: '#fff' } }
+      { name: 'State', value: { name: 'Open', localizedName: 'Открыта', color: { background: '#fff' } } },
+      { name: 'Priority', value: { name: 'Major', localizedName: null, color: { background: '#FED277' } } }
     ]
   }
   const row = toIssueRow(raw, BASE)
   assert.deepEqual(row.assignee, { login: 'demo', fullName: 'Demo User' })
   assert.equal(row.resolved, false)
-  assert.deepEqual(row.priority, { name: 'Major', color: '#fff' })
-  assert.deepEqual(row.state, { name: 'Open' })
+  assert.deepEqual(row.priority, { name: 'Major', tone: 'warning' })
+  assert.deepEqual(row.state, { name: 'Open', label: 'Открыта' })
 })
 
 test('missing customFields yields no optional keys', () => {
@@ -372,4 +372,34 @@ test('toIssueDetail lists the articles the issue mentions, at most 100, without 
   const many = Array.from({ length: 150 }, (_, i) => ({ idReadable: `DEMO-A-${i + 1}`, summary: 'x' }))
   assert.equal(toIssueDetail({ ...view, mentionedArticles: many }, [], BASE).articles.length, 100)
   assert.deepEqual(toIssueDetail({ ...view, mentionedArticles: null }, [], BASE).articles, [])
+})
+
+test('the state of an issue is its State field, else a field of the state type', () => {
+  const field = (name, type, value) => ({ name, $type: `${type}IssueCustomField`, value: value && { name: value } })
+  const stateOf = (...customFields) => toIssueRow({ idReadable: 'A-1', customFields }, 'https://x').state?.name
+  assert.equal(stateOf(field('Kanban State', 'SingleEnum', 'Blocked'), field('Stage', 'State', 'Develop')), 'Develop')
+  assert.equal(stateOf(field('Stage', 'StateMachine', 'Review')), 'Review')
+  assert.equal(stateOf(field('Stage', 'State', 'Develop'), field('State', 'SingleEnum', 'Open')), 'Open')
+  assert.equal(stateOf(field('State', 'State', null), field('Stage', 'State', 'Develop')), 'Develop')
+  assert.equal(stateOf(field('Kanban State', 'SingleEnum', 'Blocked')), undefined)
+})
+
+test('a color picks the nearest tone; pale, gray, blue and unreadable ones none', () => {
+  const tones = { '#e30000': 'danger', '#F9D0DC': 'danger', '#ff7123': 'warning', '#FED277': 'warning', '#ffee9c': 'warning', '#C0E3C8': 'success', '#0b8a3a': 'success', '#f00': 'danger' }
+  for (const [color, tone] of Object.entries(tones)) assert.equal(toneOf(color), tone, color)
+  for (const color of ['#fff', '#ffffff', '#808080', '#409cff', '#7b61ff', 'red', '', '#12', null, undefined, 7, { background: '#f00' }]) assert.equal(toneOf(color), undefined, String(color))
+})
+
+test('fields and their values are shown in the language of the account; the plain name stays for state', () => {
+  const raw = {
+    idReadable: 'DEMO-1',
+    customFields: [
+      { name: 'Stage', $type: 'StateIssueCustomField', value: { name: 'Done', localizedName: 'Готово' }, projectCustomField: { field: { localizedName: 'Стадия', fieldType: { id: 'state[1]' } } } },
+      { name: 'Fix versions', $type: 'MultiVersionIssueCustomField', value: [{ name: '1.0', localizedName: null }, { name: '2.0' }], projectCustomField: { field: { localizedName: 'Fix versions', fieldType: { id: 'version[*]' } } } }
+    ]
+  }
+  const detail = toIssueDetail(raw, [], BASE)
+  assert.deepEqual(detail.state, { name: 'Done', label: 'Готово' })
+  assert.deepEqual(detail.fields.map((f) => [f.name, f.label, f.value]), [['Stage', 'Стадия', 'Готово'], ['Fix versions', undefined, '1.0, 2.0']])
+  assert.deepEqual(toIssueRow(raw, BASE, ['stage']).fields, { 'field:stage': 'Готово' })
 })

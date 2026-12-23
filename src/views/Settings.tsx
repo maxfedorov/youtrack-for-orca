@@ -3,6 +3,9 @@ import { call } from '../state'
 import { closeSettings, templatesBusy } from '../settingsState'
 import { TemplatesSection } from './Templates'
 import { ServersSection } from './Servers'
+import { FieldsSection } from './Fields'
+import { loadFields } from '../fieldsState'
+import { rerunSearch } from '../listState'
 import { SkillSection } from './SkillSection'
 
 type ResetState = 'idle' | 'asking' | 'busy' | 'done'
@@ -14,6 +17,7 @@ async function resetSettings(): Promise<void> {
   const answer = await call('yt.settings.reset', {})
   set(resetError, answer.ok ? '' : answer.message)
   set(resetState, answer.ok ? 'done' : 'idle')
+  if (answer.ok) await Promise.all([loadFields(), rerunSearch()])
 }
 
 /** Puts the settings of Orca's Settings → Plugins page back to their defaults, after a confirmation. */
@@ -27,7 +31,7 @@ function ResetSection() {
       </Text>
       {state === 'asking' || state === 'busy' ? (
         <Stack gap="xs">
-          <Text>Reset every plugin setting to its default? Prompt templates and servers stay.</Text>
+          <Text>Reset every plugin setting to its default? Prompt templates, servers and their status fields stay.</Text>
           <Row gap="xs">
             <Button tone="danger" disabled={state === 'busy'} onPress={() => void resetSettings()}>
               Reset
@@ -61,7 +65,7 @@ function ResetSection() {
   )
 }
 
-/** Prompt templates and servers: settings Orca's settings page cannot hold (lists). */
+/** The fields of the list, prompt templates and servers: settings Orca's settings page cannot hold (lists, choices per server). */
 export function Settings() {
   return (
     <Stack gap="md">
@@ -71,6 +75,8 @@ export function Settings() {
         </Button>
         <Heading level={2}>Settings</Heading>
       </Row>
+      <FieldsSection />
+      <Separator />
       <TemplatesSection />
       <Separator />
       <ServersSection />

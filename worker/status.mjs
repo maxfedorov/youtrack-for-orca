@@ -1,6 +1,7 @@
 /** Status bar count, the "agent finished" notification, and the hook that refreshes the count after changes. */
 import { CODES } from './result.mjs'
 import { toServers } from './mapping.mjs'
+import { effectiveQuery } from './query.mjs'
 
 const ITEM = 'count'
 const SIGN_IN_CODES = new Set([CODES.AUTH_FAILED, CODES.NO_SERVERS])
@@ -42,10 +43,10 @@ export function createStatusBar({ host, youtrack: youtrack0, getYoutrack, state,
     if (!chosen) return { ok: false, error: { code: CODES.NO_SERVERS, message: '' } }
     // The query the panel shows for this server; the default query until one was run there.
     const raw = await settings.get('defaultQuery')
-    const fallback = typeof raw === 'string' ? raw : ''
+    const fallback = typeof raw === 'string' ? effectiveQuery(raw) : ''
     let query = fallback
     try {
-      query = await state.getQuery(chosen.alias, fallback)
+      query = effectiveQuery(await state.getQuery(chosen.alias, fallback))
     } catch {
       // unreadable memory: the default query is counted
     }

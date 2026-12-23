@@ -45,6 +45,7 @@ export function Header() {
       <Row gap="xs" align="end" wrap>
         <Select
           label="Server"
+          labelHidden
           value={read(server) ?? undefined}
           options={servers.map((item) => ({ value: item.alias, label: item.alias }))}
           onChange={(value) => void choose(value)}
@@ -60,7 +61,7 @@ export function Header() {
         />
         <CliUpdateButton />
         <IconButton icon="refresh" variant="ghost" label="Refresh" onPress={() => void refreshAll().then(loadCliUpdate)} />
-        <IconButton icon="settings" variant="ghost" label="Prompt templates and servers" onPress={openSettings} />
+        <IconButton icon="settings" variant="ghost" label="Settings" onPress={openSettings} />
       </Row>
       <RemoveServerQuestion from="header" />
       <CliUpdateNote />

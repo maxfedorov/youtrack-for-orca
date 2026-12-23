@@ -90,6 +90,7 @@ export function SearchBar() {
       <Input
         type="search"
         label="Query"
+        labelHidden
         value={text}
         invalid={invalid}
         placeholder="Search issues"
@@ -107,6 +108,7 @@ export function SearchBar() {
       {/* A list with a filter, not a Select: an account can see far more saved searches than a Select holds. */}
       <Combobox
         label="Saved searches"
+        labelHidden
         value={match?.id ?? null}
         placeholder={unavailable ? 'Saved searches unavailable' : 'Saved searches'}
         disabled={unavailable && saved.length === 0}

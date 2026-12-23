@@ -1,5 +1,6 @@
 import { assert, mount, mockHost, test } from 'orca/testing'
 import * as panel from '../src/panel'
+import { openIssue, rowsOf } from './list'
 
 const ok = <T,>(data: T) => ({ ok: true as const, data })
 const issue = (n: number) => ({
@@ -36,11 +37,11 @@ const searches = (host: any) => host.callsOf('plugin.request').filter((c: any) =
 test('switching server in the detail view returns to the new server list', async () => {
   const host = setup()
   const view = await mount(panel, { host })
-  await view.activateRow(view.find({ type: 'Table' }), 'DEMO-1')
+  await openIssue(view, 'DEMO-1')
   assert.ok(view.find({ role: 'button', text: '← Back' }))
   await view.select({ label: 'Server' }, 'other')
   assert.equal(view.find({ role: 'button', text: '← Back' }), null)
-  assert.deepEqual(view.rowsOf(view.find({ type: 'Table' })), ['DEMO-7'])
+  assert.deepEqual(rowsOf(view), ['DEMO-7'])
   assert.equal(searches(host).at(-1).input.server, 'other')
   assert.deepEqual(view.refusals, [])
   await view.unmount()
@@ -49,10 +50,10 @@ test('switching server in the detail view returns to the new server list', async
 test('switching server in the start view returns to the new server list', async () => {
   const host = setup()
   const view = await mount(panel, { host })
-  await view.activateRow(view.find({ type: 'Table' }), 'DEMO-1')
+  await openIssue(view, 'DEMO-1')
   await view.press({ role: 'button', text: 'Start →' })
   await view.select({ label: 'Server' }, 'other')
-  assert.deepEqual(view.rowsOf(view.find({ type: 'Table' })), ['DEMO-7'])
+  assert.deepEqual(rowsOf(view), ['DEMO-7'])
   assert.equal(host.callsOf('plugin.request').filter((c: any) => c.name === 'yt.start.run').length, 0)
   assert.deepEqual(view.refusals, [])
   await view.unmount()

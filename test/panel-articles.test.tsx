@@ -1,5 +1,6 @@
 import { assert, mount, mockHost, test } from 'orca/testing'
 import * as panel from '../src/panel'
+import { listOf, openIssue } from './list'
 import { read } from 'orca'
 import { appliedSearch, results, runSearch } from '../src/articleState'
 
@@ -54,7 +55,7 @@ test('the Articles tab shows the remembered project as a tree of top-level artic
   ])
   assert.equal(view.find({ type: 'Select', label: 'Project' }).props.value, 'DEMO')
   assert.deepEqual(asked(h, 'yt.articles.roots'), [{ server: 'main', project: 'DEMO' }])
-  assert.equal(view.find({ type: 'Table' }), null)
+  assert.equal(listOf(view), null)
   await view.unmount()
 })
 
@@ -127,7 +128,7 @@ test('switching the server shows the articles of the new server only', async () 
 
 test('Settings and back keeps the Articles tab', async () => {
   const view = await toArticles()
-  await view.press({ type: 'IconButton', label: 'Prompt templates and servers' })
+  await view.press({ type: 'IconButton', label: 'Settings' })
   await view.press({ type: 'Button', text: '← Back' })
   assert.equal(view.valueOf({ type: 'Tabs' }), 'articles')
   assert.ok(view.find({ type: 'Tree', label: 'Articles' }))
@@ -265,18 +266,18 @@ test('switching the server closes an open article of the old server', async () =
 })
 
 const issueRow = { id: 'DEMO-20', summary: 'Follow the guidelines', created: 1, updated: 2, resolved: false, url: 'https://main.example.com/issue/DEMO-20' }
-const openIssue = async (articles?: unknown) => {
+const mountIssue = async (articles?: unknown) => {
   const h = withArticles({
     'yt.issues.search': ok({ issues: [issueRow], hasMore: false, total: 1 }),
     'yt.issue.get': ok({ ...issueDetail('DEMO-20'), ...(articles === undefined ? {} : { articles }) })
   })
   const view = await mount(panel, { host: h })
-  await view.activateRow(view.find({ type: 'Table' }), 'DEMO-20')
+  await openIssue(view, 'DEMO-20')
   return { view, h }
 }
 
 test('the issue card lists the articles it mentions; one opens, and Back returns to the issue', async () => {
-  const { view, h } = await openIssue([{ id: 'DEMO-A-4', summary: 'API guidelines' }, { id: 'DEMO-A-5', summary: 'Error codes' }])
+  const { view, h } = await mountIssue([{ id: 'DEMO-A-4', summary: 'API guidelines' }, { id: 'DEMO-A-5', summary: 'Error codes' }])
   assert.ok(view.find({ type: 'Heading', text: 'Articles' }))
   await view.press({ type: 'ListItem', testId: 'article:DEMO-A-5' })
   assert.deepEqual(asked(h, 'yt.article.get').at(-1), { server: 'main', id: 'DEMO-A-5' })
@@ -288,7 +289,7 @@ test('the issue card lists the articles it mentions; one opens, and Back returns
 
 test('an issue without mentioned articles has no Articles block', async () => {
   for (const articles of [undefined, []]) {
-    const { view } = await openIssue(articles)
+    const { view } = await mountIssue(articles)
     assert.ok(view.find({ type: 'Heading', text: 'Issue DEMO-20' }))
     assert.equal(view.find({ type: 'Heading', text: 'Articles' }), null)
     await view.unmount()
@@ -296,7 +297,7 @@ test('an issue without mentioned articles has no Articles block', async () => {
 })
 
 test('broken mentioned articles are left out of the issue card', async () => {
-  const { view } = await openIssue([{ id: 'DEMO-1', summary: 'not an article' }, { id: 'DEMO-A-4', summary: 'API guidelines' }, { summary: 'no id' }, 'x'])
+  const { view } = await mountIssue([{ id: 'DEMO-1', summary: 'not an article' }, { id: 'DEMO-A-4', summary: 'API guidelines' }, { summary: 'no id' }, 'x'])
   assert.deepEqual(view.findAll({ type: 'ListItem' }).map((i: any) => String(i.key)).filter((k: string) => k.startsWith('article:')), ['article:DEMO-A-4'])
   await view.unmount()
 })

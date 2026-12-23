@@ -7,6 +7,7 @@ import { inside, shortBranch, workspaceItems } from '../workspaces.mjs'
 import { BUILT_IN } from '../templates.mjs'
 import { issueIdFromBranch } from '../branch-issue.mjs'
 import { toListedMeta, toValues, MAX_VALUES } from '../project-fields.mjs'
+import { columnKey } from '../query.mjs'
 import { safeValue } from '../prompt.mjs'
 import { safeHandle, shortMessage, unexpected, hasId, invalid, token, issueUrl, ISSUE_ID, ARTICLE_ID, settingString, capDetail, AGENT_ID, attempt, fallback, readSetting } from './common.mjs'
 
@@ -113,16 +114,23 @@ export function registerStartHandlers(ctx) {
       .filter((f) => safeValue(f?.name) && !toListedMeta(f).multi && ['state', 'enum'].includes(toListedMeta(f).kind))
       .sort((a, b) => Number(toListedMeta(b).kind === 'state') - Number(toListedMeta(a).kind === 'state'))
       .slice(0, MAX_FINISH_FIELDS)
-    const read = await Promise.all(candidates.map((f) => attempt(() => ctx.youtrack.fieldValues(alias, id, f.name))))
+    const [names, ...read] = await Promise.all([
+      ctx.serverFields.labels(alias, candidates.map((f) => f.name)),
+      ...candidates.map((f) => attempt(() => ctx.youtrack.fieldValues(alias, id, f.name)))
+    ])
     const last = await fallback(() => ctx.state.finishChoice(alias, projectOf(id)), null)
     const wanted = finishNames(setting)
     const fields = []
     const stateKind = new Set()
     candidates.forEach((f, i) => {
-      const values = read[i].ok ? toValues(read[i].data, MAX_VALUES).values.map((v) => v.name).filter(safeValue) : []
+      const offered = read[i].ok ? toValues(read[i].data, MAX_VALUES).values.filter((v) => safeValue(v.name)) : []
+      const values = offered.map((v) => v.name)
       if (values.length === 0) return
       const kept = last && last.field === f.name && (last.state === '' || values.includes(last.state))
-      fields.push({ name: f.name, values, state: kept ? last.state : (wanted.find((w) => values.includes(w)) ?? '') })
+      const label = names[columnKey(f.name)]
+      const localized = offered.filter((v) => v.label)
+      const labels = localized.length ? { labels: Object.fromEntries(localized.map((v) => [v.name, v.label])) } : {}
+      fields.push({ name: f.name, ...(label ? { label } : {}), values, ...labels, state: kept ? last.state : (wanted.find((w) => values.includes(w)) ?? '') })
       if (toListedMeta(f).kind === 'state') stateKind.add(f.name)
     })
     const first = fields.find((f) => last && f.name === last.field) ?? fields.find((f) => f.state) ?? fields.find((f) => stateKind.has(f.name)) ?? fields[0]
@@ -157,7 +165,7 @@ export function registerStartHandlers(ctx) {
     ])
     if (!view.ok) return view
     if (!hasId(view.data)) return unexpected()
-    const issue = capDetail(toIssueDetail(view.data, null, s.data.url))
+    const issue = capDetail(toIssueDetail(view.data, null, s.data.url, await ctx.serverFields.status(s.data.alias)))
     const vars = issueVars({ issue, server: s.data.alias, branch: '' })
     const get = (k) => readSetting(orca, k)
     const agents = await fallback(() => detectAgents(), null)

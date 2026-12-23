@@ -1,5 +1,6 @@
 import { assert, mount, mockHost, test } from 'orca/testing'
 import * as panel from '../src/panel'
+import { openIssue, selectIssue } from './list'
 
 const ok = <T,>(data: T) => ({ ok: true as const, data })
 const fail = (code: string, message: string) => ({ ok: false as const, error: { code, message } })
@@ -44,12 +45,11 @@ function setup(over: Record<string, unknown> = {}) {
   return { host, state }
 }
 const calls = (host: any, name: string) => host.callsOf('plugin.request').filter((c: any) => c.name === name)
-const table = { type: 'Table' }
 
 test('the list shows Start again once the worker says the links changed', async () => {
   const { host, state } = setup()
   const view = await mount(panel, { host })
-  await view.selectRows(view.find(table), ['DEMO-1'])
+  await selectIssue(view, 'DEMO-1')
   assert.ok(view.find({ role: 'button', text: 'Open →' }))
   state.linked = {}
   const before = calls(host, 'yt.links').length
@@ -65,7 +65,7 @@ test('the list shows Start again once the worker says the links changed', async 
 test('the detail shows Start again once the worker says the links changed', async () => {
   const { host, state } = setup()
   const view = await mount(panel, { host })
-  await view.activateRow(view.find(table), 'DEMO-1')
+  await openIssue(view, 'DEMO-1')
   assert.ok(view.find({ role: 'button', text: 'Open →' }))
   state.linked = {}
   view.post('yt.linksChanged', {})
@@ -77,7 +77,7 @@ test('the detail shows Start again once the worker says the links changed', asyn
 test('links load again when the panel is shown again', async () => {
   const { host, state } = setup()
   const view = await mount(panel, { host })
-  await view.selectRows(view.find(table), ['DEMO-1'])
+  await selectIssue(view, 'DEMO-1')
   state.linked = {}
   await view.setVisible(false)
   const before = calls(host, 'yt.links').length
@@ -92,7 +92,7 @@ test('links load again when the panel is shown again', async () => {
 test('the header refresh loads the links of the open detail again', async () => {
   const { host, state } = setup()
   const view = await mount(panel, { host })
-  await view.activateRow(view.find(table), 'DEMO-1')
+  await openIssue(view, 'DEMO-1')
   state.linked = {}
   await view.press({ role: 'button', label: 'Refresh' })
   await view.settled()
@@ -108,7 +108,7 @@ test('opening a workspace that is gone shows Start with a note', async () => {
     }
   })
   const view = await mount(panel, { host })
-  await view.selectRows(view.find(table), ['DEMO-1'])
+  await selectIssue(view, 'DEMO-1')
   await view.press({ role: 'button', text: 'Open →' })
   await view.settled()
   assert.equal(view.find({ role: 'button', text: 'Open →' }), null)
@@ -126,7 +126,7 @@ test('opening from the detail a workspace that is gone shows Start with a note',
     }
   })
   const view = await mount(panel, { host })
-  await view.activateRow(view.find(table), 'DEMO-1')
+  await openIssue(view, 'DEMO-1')
   await view.press({ role: 'button', text: 'Open →' })
   await view.settled()
   assert.ok(view.find({ role: 'button', text: 'Start →' }))

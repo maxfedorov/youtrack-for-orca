@@ -34,6 +34,8 @@ type Props = {
   note?: string
   /** No field label and no frame: the chosen option and a small chevron, for a caller that names it. */
   compact?: boolean
+  /** The label is not drawn, only told to assistive technology; the frame stays. */
+  labelHidden?: boolean
 }
 
 /** The open combobox (one at a time) and the filter text of each, by label. */
@@ -68,7 +70,7 @@ function sections(options: readonly ComboOption[]): { group?: string; options: C
  * A button showing the chosen option; pressing it opens a filter field and the matching options right
  * under it. Choosing one, or pressing the button again, closes it.
  */
-export function Combobox({ label, value, options, placeholder, disabled, onChange, onQuery, query, pending, limit = DEFAULT_LIMIT, aside, onOpen, note, compact = false }: Props) {
+export function Combobox({ label, value, options, placeholder, disabled, onChange, onQuery, query, pending, limit = DEFAULT_LIMIT, aside, onOpen, note, compact = false, labelHidden = false }: Props) {
   const opened = read(openOne) === label
   // Disabled while open: it closes for good (state cannot change while rendering, so right after).
   if (opened && disabled) queueMicrotask(() => {
@@ -178,5 +180,5 @@ export function Combobox({ label, value, options, placeholder, disabled, onChang
       ) : null}
     </Stack>
   )
-  return compact ? body : <Field label={label}>{body}</Field>
+  return compact || labelHidden ? body : <Field label={label}>{body}</Field>
 }

@@ -1,5 +1,6 @@
 import { assert, hostError, mount, mockHost, test } from 'orca/testing'
 import * as panel from '../src/panel'
+import { listOf, openIssue, selectIssue } from './list'
 import { comboDisabled, filterCombo, isOpen, optionsOf, pick, shown } from './combo'
 
 const ok = <T,>(data: T) => ({ ok: true as const, data })
@@ -52,11 +53,10 @@ function requests(over: Record<string, unknown> = {}) {
 }
 const calls = (host: any, name: string) => host.callsOf('plugin.request').filter((c: any) => c.name === name)
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-const table = { type: 'Table' }
 const startButton = { role: 'button', text: 'Start' }
 const open = async (host: any) => {
   const view = await mount(panel, { host })
-  await view.activateRow(view.find(table), 'DEMO-1')
+  await openIssue(view, 'DEMO-1')
   await view.press({ role: 'button', text: 'Start →' })
   return view
 }
@@ -246,8 +246,8 @@ test('start success returns to list with Open', async () => {
   assert.equal(input.agent, 'claude')
   assert.equal(input.name, 'demo-1-issue-1')
   assert.equal(input.repoId, 'r1')
-  assert.ok(view.find(table))
-  await view.selectRows(view.find(table), ['DEMO-1'])
+  assert.ok(listOf(view))
+  await selectIssue(view, 'DEMO-1')
   assert.ok(view.find({ role: 'button', text: 'Open →' }))
   clean(view)
   await view.unmount()
@@ -260,7 +260,7 @@ test('run error keeps fields', async () => {
   await view.press(startButton)
   assert.ok(view.find({ text: 'Branch already exists' }))
   assert.equal(view.find({ type: 'Input', label: 'Name' }).props.value, 'custom-name')
-  assert.equal(view.find(table), null)
+  assert.equal(listOf(view), null)
   assert.equal(disabled(view, startButton), false)
   clean(view)
   await view.unmount()
@@ -288,7 +288,7 @@ test('prepare error offers retry and back', async () => {
   await view.press({ role: 'button', text: '← Back' })
   assert.ok(view.find({ role: 'button', text: 'Start →' }))
   await view.press({ role: 'button', text: '← Back' })
-  assert.ok(view.find(table))
+  assert.ok(listOf(view))
   await view.unmount()
 })
 
@@ -330,7 +330,7 @@ test('a second press while running sends nothing', async () => {
   assert.equal(calls(host, 'yt.start.run').length, 1)
   release(null)
   await first
-  assert.ok(view.find(table))
+  assert.ok(listOf(view))
   assert.equal(calls(host, 'yt.start.run').length, 1)
   clean(view)
   await view.unmount()
@@ -367,7 +367,7 @@ test('a start with a warning returns to the list and shows the warning', async (
   const view = await open(host)
   await view.press(startButton)
   clean(view)
-  assert.ok(view.find(table))
+  assert.ok(listOf(view))
   assert.ok(view.find({ text: 'Started, but not remembered.' }))
   await view.unmount()
 })
