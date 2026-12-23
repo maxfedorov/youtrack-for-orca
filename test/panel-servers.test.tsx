@@ -22,6 +22,7 @@ function setup(over: Record<string, unknown> = {}) {
       'yt.links': ok({}),
       'yt.setQuery': ok({}),
       'yt.templates': ok({ templates: [{ id: 'a', name: 'Alpha', body: 'A' }], defaultId: 'a' }),
+      'yt.fields': ok({ columns: [], fields: [], status: [], statusField: null }),
       'yt.servers.defaults': () => ok({ repos: REPOS, defaults: structuredClone(defaults) }),
       'yt.servers.setDefaultRepo': (i: any) => {
         if (i.repoId) defaults[i.server] = i.repoId
@@ -36,7 +37,7 @@ function setup(over: Record<string, unknown> = {}) {
 const calls = (host: any, name: string) => host.callsOf('plugin.request').filter((c: any) => c.name === name)
 const openSettings = async (host: any) => {
   const view = await mount(panel, { host })
-  await view.press({ role: 'button', label: 'Prompt templates and servers' })
+  await view.press({ role: 'button', label: 'Settings' })
   return view
 }
 const clean = (view: any) => {

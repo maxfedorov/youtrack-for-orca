@@ -250,6 +250,15 @@ const REPAIRS: Record<string, { core: Check; fix: (v: Obj) => unknown }> = {
       return out
     }
   },
+  'yt.fields': {
+    core: shape({ columns: Array.isArray }),
+    fix: (v) => {
+      const out: Obj = { columns: keep(v.columns, id), fields: keep(v.fields, shape({ name: id })), status: keep(v.status, id), statusField: id(v.statusField) ? v.statusField : null }
+      if (str(v.fieldsError)) out.fieldsError = v.fieldsError
+      return out
+    }
+  },
+  'yt.fields.show': { core: shape({ columns: Array.isArray }), fix: (v) => ({ columns: keep(v.columns, id) }) },
   'yt.skill.install': { core: isObj, fix: (v) => ({ messages: keep(v.messages, id) }) },
   'yt.projects': {
     core: shape({ projects: Array.isArray }),

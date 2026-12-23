@@ -60,7 +60,7 @@ export function Header() {
         />
         <CliUpdateButton />
         <IconButton icon="refresh" variant="ghost" label="Refresh" onPress={() => void refreshAll().then(loadCliUpdate)} />
-        <IconButton icon="settings" variant="ghost" label="Prompt templates and servers" onPress={openSettings} />
+        <IconButton icon="settings" variant="ghost" label="Settings" onPress={openSettings} />
       </Row>
       <RemoveServerQuestion from="header" />
       <CliUpdateNote />

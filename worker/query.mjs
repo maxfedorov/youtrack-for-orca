@@ -48,8 +48,37 @@ export function parseColumns(setting) {
   return out
 }
 
-const CLAUSE = /\bsort\s+by\s*:.*$/is
-const PARSE = /\bsort\s+by\s*:\s*(\{[^}]*\}|.*?)\s*(asc|desc)?\s*$/is
+/** `State` in the columns setting stands for the status, whatever a server calls that field. */
+export const isStatus = (name) => norm(name) === 'state'
+export const showsStatus = (names) => names.some(isStatus)
+
+/** The columns with `State` replaced by these status fields, each once. */
+export function withStatus(names, status) {
+  const all = names.flatMap((name) => (isStatus(name) ? status : [name]))
+  return all.filter((name, i) => all.findIndex((other) => norm(other) === norm(name)) === i)
+}
+
+/**
+ * The shipped default query with `Assignee:` in place of `for:`, which YouTrack reads as plain text
+ * when the account's language is not English; sorted by a column or not. Any other query stays as it is.
+ */
+export const effectiveQuery = (query) => (withoutSort(query) === 'for: me #Unresolved' ? query.replace('for:', 'Assignee:') : query)
+
+// The sort clause as YouTrack reads it: fields separated by commas, each with an optional direction.
+// A name of several words needs braces, except `issue id` and words right before a direction.
+// shortcut: of the localized keywords only the Russian ones are known, add others when they are checked on a server.
+const END = String.raw`(?![^\s,])`
+const DIRECTION = String.raw`(?:asc|desc|по возр\.|по убыв\.)${END}`
+const WORD = String.raw`(?!${DIRECTION})[^\s,:{}"#]+${END}`
+const FIELD = String.raw`(?:\{[^}]*\}|issue\s+id${END}|${WORD}(?:\s+${WORD})*?(?=\s+${DIRECTION})|${WORD}(?!\s*:))`
+/** A quoted or braced text, which is never a clause, or a clause with its first field and direction. */
+const CLAUSE = new RegExp(
+  String.raw`"[^"]*"|\{[^}]*\}|\s*(?<![^\s,)])(?:sort\s+by|order\s+by|сортировать)\s*:(?:\s*(${FIELD})(?:\s+(${DIRECTION}))?(?:\s*,\s*${FIELD}(?:\s+${DIRECTION})?)*,?)?\s*`,
+  'giu'
+)
+const isText = (match) => /^["{]/.test(match)
+/** A name a clause can hold without braces. */
+const BARE = new RegExp(`^${WORD}$`, 'iu')
 
 const norm = (s) => s.replace(/^\{|\}$/g, '').trim().replace(/\s+/g, ' ').toLowerCase()
 
@@ -58,18 +87,17 @@ const norm = (s) => s.replace(/^\{|\}$/g, '').trim().replace(/\s+/g, ' ').toLowe
  * @returns {{ column: string, direction: 'asc' | 'desc' } | null}
  */
 export function parseSort(query) {
-  const idx = String(query ?? '').search(/\bsort\s+by\s*:/i)
-  if (idx < 0) return null
-  // With several clauses the last one is the effective one; applySort drops all of them.
-  const clauses = String(query).slice(idx).split(/(?=\bsort\s+by\s*:)/i)
-  const m = PARSE.exec(clauses[clauses.length - 1])
-  if (!m) return null
-  const field = norm(m[1])
+  // YouTrack sorts by the first field of the first clause.
+  const clause = [...String(query ?? '').matchAll(CLAUSE)].find((m) => !isText(m[0]))
+  const field = norm(clause?.[1] ?? '')
   if (!field) return null
   // A field that is not one of the fixed columns is a custom field's column.
   const column = Object.keys(SORT_FIELDS).find((k) => norm(SORT_FIELDS[k]) === field) ?? columnKey(field)
-  return { column, direction: /** @type {'asc' | 'desc'} */ ((m[2] || 'asc').toLowerCase()) }
+  return { column, direction: /^(desc|по убыв)/i.test(clause?.[2] ?? '') ? 'desc' : 'asc' }
 }
+
+/** The query without its sort clauses. @param {string} query */
+export const withoutSort = (query) => String(query ?? '').replace(CLAUSE, (m) => (isText(m) ? m : ' ')).trim()
 
 /**
  * @param {string} query
@@ -79,10 +107,10 @@ export function parseSort(query) {
  */
 export function applySort(query, column, name) {
   const custom = column.startsWith('field:') ? (name ?? column.slice('field:'.length)) : null
-  const field = custom ? (/\s/.test(custom) ? `{${custom}}` : custom) : SORT_FIELDS[/** @type {keyof typeof SORT_FIELDS} */ (column)]
+  const field = custom ? (BARE.test(custom) ? custom : `{${custom}}`) : SORT_FIELDS[/** @type {keyof typeof SORT_FIELDS} */ (column)]
   if (!field) throw new Error(`Unknown sort column: ${column}`)
   const current = parseSort(query)
   const direction = current && current.column === column && current.direction === 'asc' ? 'desc' : 'asc'
-  const base = String(query ?? '').replace(CLAUSE, '').trim()
+  const base = withoutSort(query)
   return `${base ? base + ' ' : ''}sort by: ${field} ${direction}`
 }

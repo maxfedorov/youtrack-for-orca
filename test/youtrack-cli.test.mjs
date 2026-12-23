@@ -484,3 +484,12 @@ test('addArticleComment passes the text as one --text= argument, then -- and the
   assert.deepEqual(run.calls[0].args, ['--server', 'work', 'article', 'comment', 'create', '--text=-x\ny', '--json', '--quiet', '--', 'DEMO-A-1'])
   assert.equal(run.calls[0].opts.timeoutMs, 30_000)
 })
+
+test('filterFields reads every field a server filters by, with its type', async () => {
+  const run = fakeRun({ '--server work raw': { stdout: '[{"id":"project"}]' } })
+  const r = await createYoutrack({ bin: 'youtrack', run }).filterFields('work')
+  assert.deepEqual(r, { ok: true, data: [{ id: 'project' }] })
+  assert.deepEqual(run.calls[0].args, [
+    '--server', 'work', 'raw', '/api/filterFields', '--fields', 'id,name,$type,customField(name,localizedName,fieldType(id))', '--paginate', '--json', '--quiet'
+  ])
+})

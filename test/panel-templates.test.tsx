@@ -115,6 +115,7 @@ function settingsHost(over: Record<string, unknown> = {}) {
       'yt.templates.delete': (i: any) => ((state.templates = state.templates.filter((t) => t.id !== i.id)), answer()),
       'yt.templates.setDefault': (i: any) => ((state.defaultId = i.id), answer()),
       'yt.templates.restore': () => ((state.templates = [...state.templates, { id: 'plan', name: 'Review and plan (no code changes)', body: 'P', builtIn: true }]), answer()),
+      'yt.fields': ok({ columns: [], fields: [], status: [], statusField: null }),
       'yt.servers.defaults': ok({ repos: [{ id: 'r1', name: 'alpha' }], defaults: {} }),
       ...over
     })
@@ -122,15 +123,15 @@ function settingsHost(over: Record<string, unknown> = {}) {
 }
 const openSettings = async (host: any) => {
   const view = await mount(panel, { host })
-  await view.press({ role: 'button', label: 'Prompt templates and servers' })
+  await view.press({ role: 'button', label: 'Settings' })
   return view
 }
 
 test('the settings button opens the templates, marking the default; Back returns to the list', async () => {
   const host = settingsHost()
   const view = await mount(panel, { host })
-  assert.equal(view.find({ role: 'button', label: 'Prompt templates and servers' }).props.icon, 'settings')
-  await view.press({ role: 'button', label: 'Prompt templates and servers' })
+  assert.equal(view.find({ role: 'button', label: 'Settings' }).props.icon, 'settings')
+  await view.press({ role: 'button', label: 'Settings' })
   assert.ok(view.find({ type: 'Heading', text: 'Prompt templates' }))
   assert.ok(view.find({ text: 'Alpha' }))
   assert.ok(view.find({ text: 'Beta' }))

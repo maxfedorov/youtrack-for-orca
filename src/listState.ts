@@ -86,6 +86,15 @@ export async function runSearch(text: string, { keepDraft = false }: { keepDraft
 /** Runs the applied search again from the first page; the query being typed stays as it is. */
 export const rerunSearch = () => runSearch(read(appliedQuery) || read(query), { keepDraft: true })
 
+/** The columns with those only the next page has, each after the one it follows there. */
+function mergeColumns(shown: string[], next: string[]): string[] {
+  const all = [...shown]
+  next.forEach((name, i) => {
+    if (!all.includes(name)) all.splice(all.indexOf(next[i - 1] ?? '') + 1, 0, name)
+  })
+  return all
+}
+
 /** Appends the next page; pages of 50 up to 500 rows. */
 export async function loadMore(): Promise<void> {
   const current = read(server)
@@ -109,6 +118,8 @@ export async function loadMore(): Promise<void> {
   const known = new Set(rows.map((row) => row.id))
   const next = [...rows, ...answer.data.issues.filter((row) => !known.has(row.id))]
   set(issues, next)
+  // Issues of another project can keep their status in a field no earlier page had.
+  if (answer.data.columns) set(columns, mergeColumns(read(columns), answer.data.columns))
   set(lastPageFull, answer.data.issues.length >= PAGE_SIZE)
   set(hasMore, answer.data.hasMore && next.length < MAX_ISSUES && answer.data.issues.length > 0)
 }

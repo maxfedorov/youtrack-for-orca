@@ -127,7 +127,7 @@ test('switching the server shows the articles of the new server only', async () 
 
 test('Settings and back keeps the Articles tab', async () => {
   const view = await toArticles()
-  await view.press({ type: 'IconButton', label: 'Prompt templates and servers' })
+  await view.press({ type: 'IconButton', label: 'Settings' })
   await view.press({ type: 'Button', text: '← Back' })
   assert.equal(view.valueOf({ type: 'Tabs' }), 'articles')
   assert.ok(view.find({ type: 'Tree', label: 'Articles' }))

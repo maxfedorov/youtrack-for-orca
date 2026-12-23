@@ -472,6 +472,21 @@ test('a query left empty runs by itself; emptied and typed anew it does not', as
   await view.unmount()
 })
 
+test('a later page adds the status column its issues need, once', async () => {
+  const answer = (n: number, name: string, columns: string[]) =>
+    ok({ issues: [issue(n, { fields: { [`field:${name.toLowerCase()}`]: 'Open' } })], hasMore: n < 3, total: 3, columns })
+  const host = mockHost({
+    requests: requests({ 'yt.issues.search': (i: any) => [answer(1, 'State', ['State', 'Updated']), answer(2, 'Stage', ['Stage', 'Updated']), answer(3, 'State', ['State', 'Updated'])][i.offset] })
+  })
+  const view = await mount(panel, { host })
+  const labels = () => view.find(table).props.columns.map((c: any) => c.label)
+  assert.deepEqual(labels(), ['ID', 'Summary', 'State', 'Updated'])
+  await view.loadMore(view.find(table))
+  await view.loadMore(view.find(table))
+  assert.deepEqual(labels(), ['ID', 'Summary', 'Stage', 'State', 'Updated'])
+  await view.unmount()
+})
+
 test('the columns follow the answer: the fields the setting names, in its order, sorted by their field', async () => {
   const rows = [issue(1, { fields: { 'field:fix versions': '2.0', 'field:state': 'Open' } })]
   const host = mockHost({ requests: requests({ 'yt.issues.search': ok({ issues: rows, hasMore: false, total: 1, columns: ['Updated', 'Fix versions', 'State'] }) }) })

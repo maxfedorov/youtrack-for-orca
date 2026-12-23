@@ -373,3 +373,13 @@ test('toIssueDetail lists the articles the issue mentions, at most 100, without 
   assert.equal(toIssueDetail({ ...view, mentionedArticles: many }, [], BASE).articles.length, 100)
   assert.deepEqual(toIssueDetail({ ...view, mentionedArticles: null }, [], BASE).articles, [])
 })
+
+test('the state of an issue is its State field, else a field of the state type', () => {
+  const field = (name, type, value) => ({ name, $type: `${type}IssueCustomField`, value: value && { name: value } })
+  const stateOf = (...customFields) => toIssueRow({ idReadable: 'A-1', customFields }, 'https://x').state?.name
+  assert.equal(stateOf(field('Kanban State', 'SingleEnum', 'Blocked'), field('Stage', 'State', 'Develop')), 'Develop')
+  assert.equal(stateOf(field('Stage', 'StateMachine', 'Review')), 'Review')
+  assert.equal(stateOf(field('Stage', 'State', 'Develop'), field('State', 'SingleEnum', 'Open')), 'Open')
+  assert.equal(stateOf(field('State', 'State', null), field('Stage', 'State', 'Develop')), 'Develop')
+  assert.equal(stateOf(field('Kanban State', 'SingleEnum', 'Blocked')), undefined)
+})

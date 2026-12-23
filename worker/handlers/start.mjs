@@ -157,7 +157,7 @@ export function registerStartHandlers(ctx) {
     ])
     if (!view.ok) return view
     if (!hasId(view.data)) return unexpected()
-    const issue = capDetail(toIssueDetail(view.data, null, s.data.url))
+    const issue = capDetail(toIssueDetail(view.data, null, s.data.url, await ctx.serverFields.chosen(s.data.alias)))
     const vars = issueVars({ issue, server: s.data.alias, branch: '' })
     const get = (k) => readSetting(orca, k)
     const agents = await fallback(() => detectAgents(), null)

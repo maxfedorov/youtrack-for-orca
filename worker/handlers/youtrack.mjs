@@ -1,6 +1,6 @@
 /** Requests about servers, issues and saved queries (everything answered by the YouTrack CLI). */
 import { ok, fail, CODES } from '../result.mjs'
-import { customFields, parseColumns } from '../query.mjs'
+import { columnKey, customFields, effectiveQuery, parseColumns, parseSort, showsStatus, withStatus } from '../query.mjs'
 import { toValues, pickable, typed, TYPED, MAX_FIELD_NAME, MAX_VALUE_NAME, MAX_VALUES } from '../project-fields.mjs'
 import { toListedFields, toIssueRow, toIssueDetail, toComments, toLinks, toSavedQuery, toSavedQueries, toServers } from '../mapping.mjs'
 import { safeHandle, safePost, shortMessage, unexpected, hasId, invalid, ISSUE_ID, MAX_QUERY, MAX_NAME, MAX_COMMAND, MAX_NEW_COMMENT, MAX_SUMMARY, MAX_NEW_DESCRIPTION, isPlainUrl, normalizeUrl, settingString, capDetail, attempt, fallback, readSetting } from './common.mjs'
@@ -58,11 +58,12 @@ function capLinks(links) {
 }
 
 export function registerYoutrackHandlers(ctx) {
-  const { orca, orcaCli, state, links, launches, resolveServer } = ctx
+  const { orca, orcaCli, state, links, launches, resolveServer, serverFields } = ctx
   const handle = (name, fn) => safeHandle(orca, name, fn)
 
   handle('yt.env', async () => {
-    const defaultQuery = settingString(await readSetting(orca, 'defaultQuery'), '')
+    serverFields.clear()
+    const defaultQuery = effectiveQuery(settingString(await readSetting(orca, 'defaultQuery'), ''))
     const base = { orcaCli: { found: orcaCli != null }, query: defaultQuery, defaultQuery }
     const notFound = () => ok({ cli: { found: false }, servers: [], server: null, ...base })
     await ctx.refreshYoutrack()
@@ -83,7 +84,7 @@ export function registerYoutrackHandlers(ctx) {
     const cli = { found: true }
     if (version.ok) cli.version = version.data
     const server = chosen ? chosen.alias : null
-    return ok({ ...base, cli, servers, server, query: server ? await fallback(() => state.getQuery(server, defaultQuery), defaultQuery) : defaultQuery })
+    return ok({ ...base, cli, servers, server, query: server ? effectiveQuery(await fallback(() => state.getQuery(server, defaultQuery), defaultQuery)) : defaultQuery })
   })
 
   handle('yt.setServer', async ({ server }) => {
@@ -101,28 +102,30 @@ export function registerYoutrackHandlers(ctx) {
     return ok({})
   })
 
-  handle('yt.issues.search', async ({ server, query, offset, limit }) => {
-    if (typeof query !== 'string' || query.length > MAX_QUERY) return invalid('Invalid query')
+  handle('yt.issues.search', async ({ server, query: typed, offset, limit }) => {
+    if (typeof typed !== 'string' || typed.length > MAX_QUERY) return invalid('Invalid query')
+    const query = effectiveQuery(typed)
     if (!Number.isInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1) return invalid('Invalid paging')
     const s = await resolveServer(server)
     if (!s.ok) return s
     const room = MAX_WINDOW - offset
     if (room <= 0) return ok({ issues: [], hasMore: false })
     const size = Math.min(limit, MAX_LIMIT, room)
-    const columns = parseColumns(await readSetting(orca, 'columns'))
-    const fields = customFields(columns)
-    // The count is optional: without it the panel shows "N+ issues".
-    const [list, count] = await Promise.all([
-      ctx.youtrack.listIssues(s.data.alias, query, offset, Math.min(size + 1, room), fields),
-      offset === 0 ? attempt(() => ctx.youtrack.countIssues(s.data.alias, query)) : Promise.resolve(null)
-    ])
+    const names = parseColumns(await readSetting(orca, 'columns'))
+    // The count is optional: without it the panel shows "N+ issues". It does not wait for the status fields.
+    const counting = offset === 0 ? attempt(() => ctx.youtrack.countIssues(s.data.alias, query)) : null
+    const status = showsStatus(names) ? await serverFields.status(s.data.alias) : []
+    const fields = customFields(withStatus(names, status))
+    const [list, count] = await Promise.all([ctx.youtrack.listIssues(s.data.alias, query, offset, Math.min(size + 1, room), fields), counting])
     if (!list.ok) return list
     if (!Array.isArray(list.data)) return unexpected()
-    const data = {
-      issues: unique(list.data.slice(0, size).filter(hasId)).map((r) => toIssueRow(r, s.data.url, fields)),
-      hasMore: list.data.length > size,
-      columns
-    }
+    const issues = unique(list.data.slice(0, size).filter(hasId)).map((r) => toIssueRow(r, s.data.url, fields, status[0]))
+    // The status of an issue is the first of these fields it has filled; the others are not columns,
+    // except the one the list is sorted by.
+    const used = new Set(issues.map((issue) => status.find((name) => issue.fields?.[columnKey(name)])))
+    const sorted = parseSort(query)?.column
+    const shown = status.filter((name) => used.has(name) || columnKey(name) === sorted)
+    const data = { issues, hasMore: list.data.length > size, columns: withStatus(names, shown.length ? shown : status.slice(0, 1)) }
     if (count?.ok) data.total = count.data
     return ok(data)
   })
@@ -140,7 +143,7 @@ export function registerYoutrackHandlers(ctx) {
     if (!hasId(view.data)) return unexpected()
     // The issue is shown without its comments or links when only they fail; the panel can load comments again.
     const loaded = comments.ok && Array.isArray(comments.data)
-    const issue = toIssueDetail(view.data, loaded ? comments.data : null, s.data.url)
+    const issue = toIssueDetail(view.data, loaded ? comments.data : null, s.data.url, await serverFields.chosen(s.data.alias))
     if (links.ok && Array.isArray(links.data)) issue.links = capLinks(toLinks(links.data))
     else issue.linksError = LINKS_FAILED
     const detail = capDetail(issue)

@@ -55,6 +55,8 @@ export type IssueComments = { comments: Comment[]; commentsOmitted?: number; tru
 /** `favorite`: starred by the user in YouTrack (left out when the YouTrack CLI does not say). */
 export type SavedQuery = { id: string; name: string; query: string; favorite?: boolean }
 export type Repo = { id: string; name: string; path?: string; worktreeBaseRef?: string }
+/** A custom field of a server; `label`: its name in the person's language; `status`: it can hold the status. */
+export type ServerField = { name: string; label?: string; status?: boolean }
 /** `project`: the listed project, the repository holding the folder, or the folder name; `path` is shortened for display. */
 export type WorkspaceItem = { id: string; name: string; project?: string; branch?: string; path?: string }
 /** A named prompt template; `builtIn`: one of the five the plugin ships (Restore puts them back). */
@@ -224,6 +226,15 @@ declare module 'orca' {
     'yt.articles.setProject': { input: { server: string; project: string }; output: Result<Record<string, never>> }
     /** Puts every setting of the plugin back to its default. */
     'yt.settings.reset': { input: Record<string, never>; output: Result<Record<string, never>> }
+    /** The fields the list shows (`State` stands for the status), the server's own, and its status field: found (`status`) and chosen. */
+    'yt.fields': {
+      input: { server: string }
+      output: Result<{ columns: string[]; fields: ServerField[]; status: string[]; statusField: string | null; fieldsError?: string }>
+    }
+    /** Writes the columns setting; at most 10. */
+    'yt.fields.show': { input: { columns: string[] }; output: Result<{ columns: string[] }> }
+    /** The field to show as the status on a server; null lets the plugin find it. */
+    'yt.fields.status': { input: { server: string; field: string | null }; output: Result<Record<string, never>> }
     'yt.savedQueries': { input: { server: string }; output: Result<SavedQuery[]> }
     /** The ids of the saved searches shown as quick view buttons on the server, in order. */
     'yt.quickViews': { input: { server: string }; output: Result<{ ids: string[] }> }
