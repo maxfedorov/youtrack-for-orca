@@ -18,6 +18,14 @@ function fieldValue(raw, name) {
   return f?.value ?? null
 }
 
+const STATE_TYPES = new Set(['StateIssueCustomField', 'StateMachineIssueCustomField'])
+
+/** The value of the State field, else of the first filled field of the state type. @param {any} raw */
+function stateValue(raw) {
+  const fields = Array.isArray(raw?.customFields) ? raw.customFields : []
+  return fieldValue(raw, 'State') ?? fields.find((f) => STATE_TYPES.has(f?.$type) && f.value != null)?.value
+}
+
 /** @param {any} v @returns {Value | undefined} */
 function toValue(v) {
   if (v == null || typeof v.name !== 'string') return undefined
@@ -65,7 +73,7 @@ export function toIssueRow(raw, baseUrl, columns) {
     resolved: raw?.resolved != null,
     url: issueUrl(baseUrl, id)
   }
-  const state = toValue(fieldValue(raw, 'State'))
+  const state = toValue(stateValue(raw))
   if (state) row.state = state
   const priority = toValue(fieldValue(raw, 'Priority'))
   if (priority) row.priority = priority

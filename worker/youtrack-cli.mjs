@@ -193,6 +193,9 @@ export function createYoutrack({ bin, run = (args, opts) => runProcess(bin, args
      * (in this user's favorites) is one of them.
      */
     savedSearches: (server) => read(server, ['raw', '/api/savedQueries', '--fields', 'id,name,query,pinned', '--paginate'], list),
+    /** Every field this server filters issues by, with its type; needs no admin rights. */
+    filterFields: (server) =>
+      read(server, ['raw', '/api/filterFields', '--fields', 'id,name,$type,customField(name,localizedName,fieldType(id))', '--paginate'], list),
     /**
      * Articles through `raw`: `article list` prints the whole content of every article and ignores
      * `--fields`. The query goes into the path URL-encoded, so it cannot add parameters of its own.

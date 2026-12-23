@@ -14,6 +14,8 @@ const rawIssue = (id) => ({
   idReadable: id, summary: `Fix ${id}`, updated: 5, resolved: null,
   project: { shortName: 'DEMO', name: 'Demo' }, description: 'Body', customFields: [],
 })
+const customField = (name, type) => ({ $type: 'CustomFilterField', name, customField: { name, fieldType: { id: type } } })
+const withFields = (id, fields) => ({ ...rawIssue(id), customFields: Object.entries(fields).map(([name, [kind, value]]) => ({ name, $type: `${kind}IssueCustomField`, value: value && { name: value } })) })
 const WS = [
   { id: 'identity:main', kind: 'worktree', name: 'main', project: 'demo-repo', path: '/p/demo-repo', branch: 'main', hostId: 'local' },
   { id: 'identity:feat', kind: 'worktree', name: 'feat', project: 'demo-repo', path: '/w/demo-repo/feat', branch: 'refs/heads/feat', hostId: 'local' },
@@ -27,6 +29,7 @@ function fakeYt(over = {}) {
     calls,
     version: rec('version', () => ok('1.2.3')),
     instances: rec('instances', () => ok(SERVERS)),
+    filterFields: rec('filterFields', () => ok([customField('State', 'state[1]')])),
     listIssues: rec('listIssues', (s, q, off, lim) => ok(Array.from({ length: lim }, (_, i) => rawIssue(`DEMO-${off + i + 1}`)))),
     countIssues: rec('countIssues', () => ok(42)),
     viewIssue: rec('viewIssue', (s, id) => ok(rawIssue(id))),
@@ -54,7 +57,7 @@ function fakeCli(over = {}) {
   }
 }
 
-function setup({ yt = fakeYt(), cli = fakeCli(), host = {}, settings = {}, platform = 'darwin', agents } = {}) {
+function setup({ yt = fakeYt(), cli = fakeCli(), host = {}, settings = {}, platform = 'darwin', agents, now = () => 1000 } = {}) {
   const orca = fakeOrca({
     host: { 'workspace.list': { workspaces: WS, truncated: false }, 'workspace.readContext': { branch: 'feat', displayName: 'feat', terminals: [] }, ...host },
     settings: { defaultQuery: 'for: me', branchTemplate: '{{id_lower}}-{{summary_slug}}', defaultAgent: 'claude', ...settings },
@@ -65,7 +68,7 @@ function setup({ yt = fakeYt(), cli = fakeCli(), host = {}, settings = {}, platf
   registerHandlers(orca, {
     youtrack: yt, orcaCli: cli, links, launches, state, platform,
     detectAgents: () => agents ?? { installed: ['claude'], other: ['codex'] },
-    now: () => 1000,
+    now,
   })
   const call = (name, input) => orca.handlers.get(name)(input)
   return { orca, yt, cli, call, links, launches, state }
@@ -885,6 +888,111 @@ test('issues.search reads only the custom fields of the columns setting, not the
   const r = await call('yt.issues.search', { server: 'one', query: 'q', offset: 0, limit: 5 })
   assert.deepEqual(r.data.columns, ['Created', 'State', 'Updated'])
   assert.deepEqual(seen[0][4], ['State'])
+})
+
+test('the shipped default query works in every account language, stored or not', async () => {
+  const { call, state, yt } = setup({ settings: { defaultQuery: 'for: me #Unresolved' } })
+  const fresh = await call('yt.env')
+  assert.equal(fresh.data.query, 'Assignee: me #Unresolved')
+  assert.equal(fresh.data.defaultQuery, 'Assignee: me #Unresolved')
+  await state.setQuery('two', 'for: me #Unresolved')
+  assert.equal((await call('yt.env')).data.query, 'Assignee: me #Unresolved')
+  // Typed or saved, it runs the same way as when it is counted.
+  await call('yt.issues.search', { server: 'two', query: 'for: me #Unresolved', offset: 0, limit: 5 })
+  assert.deepEqual(yt.calls.filter((c) => ['listIssues', 'countIssues'].includes(c.name)).map((c) => c.a[1]), ['Assignee: me #Unresolved', 'Assignee: me #Unresolved'])
+  await state.setQuery('two', 'for: me #Unresolved Type: Bug')
+  assert.equal((await call('yt.env')).data.query, 'for: me #Unresolved Type: Bug')
+})
+
+test('issues.search shows the field a server keeps the status in', async () => {
+  const seen = []
+  const yt = fakeYt({
+    filterFields: async () => ok([customField('Priority', 'enum[1]'), customField('Kanban State', 'enum[1]'), customField('Stage', 'state[1]')]),
+    listIssues: async (...a) => (seen.push(a), ok([withFields('DEMO-1', { Stage: ['State', 'Develop'] })]))
+  })
+  const { call } = setup({ settings: { columns: 'State, Updated' }, yt })
+  const r = await call('yt.issues.search', { server: 'one', query: 'q', offset: 0, limit: 5 })
+  assert.deepEqual(seen[0][4], ['Stage'])
+  assert.deepEqual(r.data.columns, ['Stage', 'Updated'])
+  assert.deepEqual(r.data.issues[0].fields, { 'field:stage': 'Develop' })
+  assert.deepEqual(r.data.issues[0].state, { name: 'Develop' })
+  strict(r)
+})
+
+test('with several status fields only the ones that hold a status here are columns, State first', async () => {
+  const fields = ok([customField('Ready for Doc', 'state[1]'), customField('Stage', 'state[1]'), customField('State', 'state[1]')])
+  const search = async (issues, query = 'q') => {
+    const { call } = setup({ settings: { columns: 'State' }, yt: fakeYt({ filterFields: async () => fields, listIssues: async () => ok(issues) }) })
+    return (await call('yt.issues.search', { server: 'one', query, offset: 0, limit: 5 })).data
+  }
+  const both = withFields('A-1', { State: ['State', 'Open'], 'Ready for Doc': ['State', 'Yes'] })
+  const stage = withFields('B-1', { State: ['State', null], Stage: ['StateMachine', 'Review'] })
+  assert.deepEqual((await search([both])).columns, ['State'])
+  const mixed = await search([stage, both])
+  assert.deepEqual(mixed.columns, ['State', 'Stage'])
+  assert.deepEqual(mixed.issues.map((i) => i.state.name), ['Review', 'Open'])
+  assert.deepEqual((await search([])).columns, ['State'])
+  // The column the list is sorted by stays, so its direction can be turned.
+  assert.deepEqual((await search([both], 'q sort by: Stage desc')).columns, ['State', 'Stage'])
+})
+
+test('a server that does not tell its fields is asked once a minute, not in every search', async () => {
+  let time = 0
+  const yt = fakeYt({ filterFields: async () => fail('TIMEOUT', 'timeout') })
+  const reads = []
+  const { call } = setup({ settings: { columns: 'State' }, now: () => time, yt: { ...yt, filterFields: async (alias) => (reads.push(alias), yt.filterFields(alias)) } })
+  const search = () => call('yt.issues.search', { server: 'one', query: 'q', offset: 0, limit: 5 })
+  await search()
+  await search()
+  assert.equal(reads.length, 1)
+  time = 60_000
+  await search()
+  assert.equal(reads.length, 2)
+})
+
+test('a State field of another type stays the status column', async () => {
+  const yt = fakeYt({
+    filterFields: async () => ok([customField('Phase', 'state[1]'), customField('State', 'enum[1]')]),
+    listIssues: async () => ok([withFields('A-1', { State: ['SingleEnum', 'Open'], Phase: ['State', 'Two'] })])
+  })
+  const r = await setup({ settings: { columns: 'State' }, yt }).call('yt.issues.search', { server: 'one', query: 'q', offset: 0, limit: 5 })
+  assert.deepEqual(r.data.columns, ['State'])
+})
+
+test('the usual status names are tried when the server does not list its fields', async () => {
+  for (const filterFields of [async () => fail('NOT_FOUND', 'HTTP 404'), async () => { throw new Error('x') }, async () => ok(null), async () => ok([])]) {
+    const seen = []
+    const yt = fakeYt({ filterFields, listIssues: async (...a) => (seen.push(a), ok([withFields('A-1', { 'Статус': ['SingleEnum', 'Новая'] })])) })
+    const r = await setup({ settings: { columns: 'State, Priority' }, yt }).call('yt.issues.search', { server: 'one', query: 'q', offset: 0, limit: 5 })
+    assert.deepEqual(seen[0][4], ['State', 'Stage', 'Status', 'Статус', 'Состояние', 'Стадия', 'Этап', 'Priority'])
+    assert.deepEqual(r.data.columns, ['Статус', 'Priority'])
+  }
+})
+
+test('the fields of a server are read once until the panel is refreshed, and only for a status column', async () => {
+  const { call, yt } = setup({ settings: { columns: 'State' } })
+  const search = (server) => call('yt.issues.search', { server, query: 'q', offset: 0, limit: 5 })
+  const reads = () => yt.calls.filter((c) => c.name === 'filterFields').map((c) => c.a[0])
+  await Promise.all([search('one'), search('one')])
+  await search('two')
+  await search('one')
+  assert.deepEqual(reads(), ['one', 'two'])
+  await call('yt.env')
+  await search('one')
+  assert.deepEqual(reads(), ['one', 'two', 'one'])
+  const without = setup({ settings: { columns: 'Priority' } })
+  await without.call('yt.issues.search', { server: 'one', query: 'q', offset: 0, limit: 5 })
+  assert.equal(without.yt.calls.some((c) => c.name === 'filterFields'), false)
+})
+
+test('status field names the CLI could misread are left out', async () => {
+  const seen = []
+  const yt = fakeYt({
+    filterFields: async () => ok([customField('A, B', 'state[1]'), customField('x'.repeat(61), 'state[1]'), customField('{x}', 'state[1]'), { customField: null }, null, customField('Stage', 'state[1]')]),
+    listIssues: async (...a) => (seen.push(a), ok([]))
+  })
+  await setup({ settings: { columns: 'State' }, yt }).call('yt.issues.search', { server: 'one', query: 'q', offset: 0, limit: 5 })
+  assert.deepEqual(seen[0][4], ['Stage'])
 })
 
 test('settings.reset writes every declared setting back to its manifest default', async () => {

@@ -277,3 +277,12 @@ test('panes that never finish are forgotten past a limit, and the newest still n
   await clock.flush()
   assert.deepEqual(shown(), [{ title: 'Agent finished DEMO-1', body: 'two' }])
 })
+
+test('the count uses the default query that works in every language', async () => {
+  const { bar, counted, orca, state } = setup()
+  await orca.settings.set('defaultQuery', 'for: me #Unresolved')
+  await bar.refresh()
+  await state.setQuery('two', 'for: me #Unresolved')
+  await bar.refresh()
+  assert.deepEqual(counted, [['two', 'Assignee: me #Unresolved'], ['two', 'Assignee: me #Unresolved']])
+})

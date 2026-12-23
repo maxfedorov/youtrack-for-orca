@@ -42,7 +42,7 @@ now, run `orca plugin update maxfedorov.youtrack-for-orca`. **Remove:** Settings
 2. **Add your server:** enter its address (such as `https://youtrack.example.com`) and press
    **Add server**, then sign in in the browser. If that does not work, use the terminal command the
    panel shows. More servers: the **+** next to the server choice.
-3. **Find issues:** type a YouTrack query (`for: me #Unresolved`, `project: ABC State: Open`) and press
+3. **Find issues:** type a YouTrack query (`Assignee: me #Unresolved`, `project: ABC State: Open`) and press
    Enter, or choose a saved search. Press a column header to sort. Double-click a row, or press the
    details button, to see the issue with its fields, links and comments.
 4. **Start work:** select an issue and press **Start →**. Choose a new worktree (project, name, base
@@ -191,7 +191,8 @@ Only two programs, always with an argument list and never through a shell:
 - `orca`, to list projects and branches, create worktrees and launch agents.
 
 Articles are read with `youtrack raw` on `/api/articles` (`youtrack article list` prints the whole
-text of every article), a page of 500 at a time.
+text of every article), a page of 500 at a time. The fields that can hold the status come from
+`/api/filterFields`.
 
 The plugin makes no network requests of its own, stores no tokens and collects no data about you;
 everything that talks to YouTrack goes through the CLI. So does the update check: the CLI asks
@@ -218,8 +219,8 @@ GitHub for its latest release.
 
 | Setting                 | Default                                | Meaning                                                                 |
 | ----------------------- | -------------------------------------- | ----------------------------------------------------------------------- |
-| Default query           | `for: me #Unresolved`                  | Query used on first open of each server.                                 |
-| Issue list columns      | `State, Priority, Assignee, Created, Updated` | Columns after ID and Summary, separated by commas (at most 10): custom fields such as `Fix versions`, and `Created` or `Updated`. |
+| Default query           | `for: me #Unresolved`                  | Query used on first open of each server. The default runs as `Assignee: me #Unresolved`, which YouTrack reads in every account language. |
+| Issue list columns      | `State, Priority, Assignee, Created, Updated` | Columns after ID and Summary, separated by commas (at most 10): custom fields such as `Fix versions`, and `Created` or `Updated`. `State` stands for the status field of the server, whatever its name (`Stage`, `Status` and others). |
 | Branch name template    | `{{id_lower}}-{{summary_slug}}`        | Name of the new workspace and branch.                                   |
 | Default agent           | `claude`                               | Agent id (for example `claude`, `codex`) preselected in the Start view; empty means no agent, terminal only. |
 | Default launch mode     | New worktree                           | "Run in" choice preselected in the Start view: `New worktree` or `Current workspace`. |
