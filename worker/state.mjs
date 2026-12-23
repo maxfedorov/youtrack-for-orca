@@ -1,7 +1,7 @@
 // Selected server, the last query used on each server, the saved searches shown there as quick views,
 // and what to offer when starting work: the Orca project last chosen for each YouTrack project (and an
 // optional default for each server), the field and value last chosen for the agent to set when done,
-// and the project whose articles were shown last on each server.
+// the project whose articles were shown last on each server, and the status field chosen for it.
 
 import { createSerial } from './serial.mjs'
 
@@ -31,6 +31,9 @@ export function createStateStore(storage) {
   const quickViews = async () => record(await storage.get('quickViews'))
   /** `{ server: shortName }`: the project the article list shows */
   const articleProjects = async () => strings(await storage.get('articleProjects'))
+
+  /** `{ server: fieldName }`: the field chosen as the status */
+  const statusFields = async () => strings(await storage.get('statusFields'))
 
   return {
     /** @returns {Promise<string | null>} */
@@ -126,11 +129,24 @@ export function createStateStore(storage) {
         await storage.set('serverRepos', all)
       }),
 
+    /** The field chosen as the status on a server, or null when the plugin finds it itself. */
+    async statusField(server) {
+      return (await statusFields())[server] ?? null
+    },
+    /** Sets or, with null, clears the status field of a server. */
+    setStatusField: (server, field) =>
+      serial(async () => {
+        const all = await statusFields()
+        if (field) all[server] = field
+        else delete all[server]
+        await storage.set('statusFields', all)
+      }),
+
     /** Forgets everything stored for a server that was removed. */
     forgetServer: (server) =>
       serial(async () => {
         if ((await storage.get('server')) === server) await storage.set('server', null)
-        for (const key of ['queries', 'quickViews', 'projectRepos', 'serverRepos', 'finishChoices', 'articleProjects']) {
+        for (const key of ['queries', 'quickViews', 'projectRepos', 'serverRepos', 'finishChoices', 'articleProjects', 'statusFields']) {
           const all = record(await storage.get(key))
           if (!(server in all)) continue
           delete all[server]

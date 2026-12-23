@@ -13,6 +13,10 @@ export type ListStatus = 'idle' | 'loading' | 'ok' | 'invalid' | 'error'
 export const issues = atom<IssueRow[]>([])
 /** The custom fields shown as columns, as the last search answered (the columns setting). */
 export const columns = atom<string[]>(parseColumns(DEFAULT_COLUMNS))
+/** Those of the columns that hold the status. */
+export const statusColumns = atom<string[]>(['State'])
+/** Names of the columns in the account's language, by column key. */
+export const fieldLabels = atom<Record<string, string>>({})
 /** Number of issues the query matches (rows.length when the worker could not count). */
 export const total = atom(0)
 /** False when the worker could not count: `total` then only holds the first page's length. */
@@ -47,6 +51,10 @@ let seenTick = 0
 
 export const defaultQuery = () => read(env)?.defaultQuery ?? ''
 
+/** Other parts of the list that follow the query it shows. */
+const onSearched: (() => void)[] = []
+export const whenSearched = (listener: () => void) => void onSearched.push(listener)
+
 /** Runs a search from the first page; only a successful one is remembered as the last query. */
 export async function runSearch(text: string, { keepDraft = false }: { keepDraft?: boolean } = {}): Promise<void> {
   const current = read(server)
@@ -66,9 +74,12 @@ export async function runSearch(text: string, { keepDraft = false }: { keepDraft
     set(lastPageFull, answer.data.issues.length >= PAGE_SIZE)
     set(hasMore, answer.data.hasMore)
     if (answer.data.columns) set(columns, answer.data.columns)
+    if (answer.data.status) set(statusColumns, answer.data.status)
+    set(fieldLabels, answer.data.labels ?? {})
     set(listError, '')
     set(listStatus, 'ok')
     void call('yt.setQuery', { server: current, query: text })
+    for (const listener of onSearched) listener()
     return
   }
   set(listError, answer.message)
@@ -85,6 +96,15 @@ export async function runSearch(text: string, { keepDraft = false }: { keepDraft
 
 /** Runs the applied search again from the first page; the query being typed stays as it is. */
 export const rerunSearch = () => runSearch(read(appliedQuery) || read(query), { keepDraft: true })
+
+/** The columns with those only the next page has, each after the one it follows there. */
+function mergeColumns(shown: string[], next: string[]): string[] {
+  const all = [...shown]
+  next.forEach((name, i) => {
+    if (!all.includes(name)) all.splice(all.indexOf(next[i - 1] ?? '') + 1, 0, name)
+  })
+  return all
+}
 
 /** Appends the next page; pages of 50 up to 500 rows. */
 export async function loadMore(): Promise<void> {
@@ -109,6 +129,10 @@ export async function loadMore(): Promise<void> {
   const known = new Set(rows.map((row) => row.id))
   const next = [...rows, ...answer.data.issues.filter((row) => !known.has(row.id))]
   set(issues, next)
+  // Issues of another project can keep their status in a field no earlier page had.
+  if (answer.data.columns) set(columns, mergeColumns(read(columns), answer.data.columns))
+  if (answer.data.status) set(statusColumns, [...new Set([...read(statusColumns), ...answer.data.status])])
+  update(fieldLabels, (all) => ({ ...all, ...answer.data.labels }))
   set(lastPageFull, answer.data.issues.length >= PAGE_SIZE)
   set(hasMore, answer.data.hasMore && next.length < MAX_ISSUES && answer.data.issues.length > 0)
 }

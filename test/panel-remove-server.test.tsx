@@ -1,5 +1,6 @@
 import { assert, mount, mockHost, test } from 'orca/testing'
 import * as panel from '../src/panel'
+import { rowsOf } from './list'
 
 const ok = <T,>(data: T) => ({ ok: true as const, data })
 const fail = (code: string, message: string) => ({ ok: false as const, error: { code, message } })
@@ -61,7 +62,7 @@ test('removing the selected server switches to the next one and loads its list',
   assert.equal(view.find({ text: QUESTION }), null)
   assert.equal(view.find({ type: 'Select', label: 'Server' }).props.value, 'other')
   assert.deepEqual(view.find({ type: 'Select', label: 'Server' }).props.options.map((o: any) => o.value), ['other'])
-  assert.deepEqual(view.rowsOf(view.find({ type: 'Table' })), ['DEMO-7'])
+  assert.deepEqual(rowsOf(view), ['DEMO-7'])
   clean(view)
   await view.unmount()
 })
@@ -125,7 +126,7 @@ test('the header controls sit together right after the server choice, lined up w
   assert.equal(row.props.align, 'end')
   assert.equal(row.props.justify, undefined)
   const controls = row.children.map((c: any) => (c.type === 'Select' ? 'Select' : c.props.label))
-  assert.deepEqual(controls, ['Select', 'Add server', 'Remove server', 'Refresh', 'Prompt templates and servers'])
+  assert.deepEqual(controls, ['Select', 'Add server', 'Remove server', 'Refresh', 'Settings'])
   for (const c of row.children) if (c.type === 'IconButton') assert.equal(c.props.size ?? 'sm', 'sm')
   await view.unmount()
 })

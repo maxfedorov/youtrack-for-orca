@@ -7,7 +7,8 @@ export type ErrorCode =
   | 'ORCA_CLI_NOT_FOUND' | 'ORCA_CLI_FAILED' | 'TIMEOUT' | 'PROMPT_TOO_LONG' | 'UNKNOWN'
 export type Result<T> = { ok: true; data: T } | { ok: false; error: { code: ErrorCode; message: string } }
 
-export type Value = { name: string; color?: string }
+/** `label`: the name in the account's language; `tone`: the nearest to the value's color in YouTrack. */
+export type Value = { name: string; label?: string; tone?: 'danger' | 'warning' | 'success' }
 export type User = { login: string; fullName: string }
 /** `truncated`: the text was cut; the UI can offer "Open in browser". */
 export type Comment = { id: string; author: User; created: number; textMd: string; truncated?: true }
@@ -19,8 +20,8 @@ export type IssueRow = {
   fields?: Record<string, string>
 }
 export type IssueDetail = IssueRow & {
-  /** Every custom field of the issue as display strings, in the order YouTrack lists them, with how it is changed. */
-  fields: ({ name: string; value: string } & Partial<Omit<FieldMeta, 'name'>>)[]
+  /** Every custom field of the issue as display strings, in the order YouTrack lists them, with how it is changed; `label`: its name in the account's language. */
+  fields: ({ name: string; label?: string; value: string } & Partial<Omit<FieldMeta, 'name'>>)[]
   project: { shortName: string; name: string }; type?: Value; descriptionMd: string; comments: Comment[]
   /** Who created the issue, when the CLI says. */
   reporter?: User
@@ -55,6 +56,13 @@ export type IssueComments = { comments: Comment[]; commentsOmitted?: number; tru
 /** `favorite`: starred by the user in YouTrack (left out when the YouTrack CLI does not say). */
 export type SavedQuery = { id: string; name: string; query: string; favorite?: boolean }
 export type Repo = { id: string; name: string; path?: string; worktreeBaseRef?: string }
+/** A custom field of a server; `label`: its name in the person's language; `status`: it can hold the status. */
+export type ServerField = { name: string; label?: string; status?: boolean }
+/** A field issues are filtered by: `id` as the query names it; `user`: its values are people. */
+export type FilterField = { id: string; label: string; user?: true }
+/** One `Field: value, value` of a query, at `start`..`end`; a `fixed` one can only be removed, such as a `range`. */
+export type FilterTerm = { field: string; values: string[]; start: number; end: number; exclude?: true; range?: true; fixed?: true }
+export type FilterValue = { value: string; label: string; hint?: string }
 /** `project`: the listed project, the repository holding the folder, or the folder name; `path` is shortened for display. */
 export type WorkspaceItem = { id: string; name: string; project?: string; branch?: string; path?: string }
 /** A named prompt template; `builtIn`: one of the five the plugin ships (Restore puts them back). */
@@ -99,7 +107,8 @@ export type StartPrepare = {
   finish?: { comment: boolean; field: string | null; fields: FinishField[] }
 }
 
-export type FinishField = { name: string; values: string[]; state: string }
+/** `label` and `labels` (by value) are the names in the account's language, where they differ. */
+export type FinishField = { name: string; label?: string; values: string[]; labels?: Record<string, string>; state: string }
 
 /** An agent in the focused workspace; `title` and `agent` are '' when Orca does not say. */
 export type Agent = { terminalId: string; title: string; agent: string }
@@ -159,7 +168,7 @@ declare module 'orca' {
     /** limit <= 50, offset + limit <= 500; `total` only when offset is 0. */
     'yt.issues.search': {
       input: { server: string; query: string; offset: number; limit: number }
-      output: Result<{ issues: IssueRow[]; hasMore: boolean; total?: number; columns?: string[] }>
+      output: Result<{ issues: IssueRow[]; hasMore: boolean; total?: number; columns?: string[]; status?: string[]; labels?: Record<string, string> }>
     }
     /** Fails only when the issue itself cannot be read; failed comments are reported in `commentsError`. */
     'yt.issue.get': { input: { server: string; id: string }; output: Result<IssueDetail> }
@@ -224,6 +233,19 @@ declare module 'orca' {
     'yt.articles.setProject': { input: { server: string; project: string }; output: Result<Record<string, never>> }
     /** Puts every setting of the plugin back to its default. */
     'yt.settings.reset': { input: Record<string, never>; output: Result<Record<string, never>> }
+    /** What the server filters by and the filters of a query; not `editable` when brackets or operators join them. */
+    'yt.filters': { input: { server: string; query: string }; output: Result<{ fields: FilterField[]; terms: FilterTerm[]; editable: boolean }> }
+    /** Values a field offers, matching the typed text; `cut`: there may be more. */
+    'yt.filters.values': { input: { server: string; field: string; text?: string }; output: Result<{ values: FilterValue[]; cut: boolean }> }
+    /** The fields the list shows (`State` stands for the status), the server's own, and its status field: found (`status`) and chosen. */
+    'yt.fields': {
+      input: { server: string }
+      output: Result<{ columns: string[]; fields: ServerField[]; status: string[]; statusField: string | null; fieldsError?: string }>
+    }
+    /** Writes the columns setting; at most 10. */
+    'yt.fields.show': { input: { columns: string[] }; output: Result<{ columns: string[] }> }
+    /** The field to show as the status on a server; null lets the plugin find it. */
+    'yt.fields.status': { input: { server: string; field: string | null }; output: Result<Record<string, never>> }
     'yt.savedQueries': { input: { server: string }; output: Result<SavedQuery[]> }
     /** The ids of the saved searches shown as quick view buttons on the server, in order. */
     'yt.quickViews': { input: { server: string }; output: Result<{ ids: string[] }> }

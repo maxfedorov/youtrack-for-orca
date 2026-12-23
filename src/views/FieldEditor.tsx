@@ -85,6 +85,9 @@ function valuesNote(known: Values | undefined, name: string): string {
   return known.cut ? cutNote(name) : ''
 }
 
+/** What a field is called on screen: its name in the account's language. */
+const titleOf = (field: IssueDetail['fields'][number]) => field.label ?? field.name
+
 /** A field whose value is a list: the value opens the values it may take, read the first time; choosing one saves it. */
 function FieldPicker({ issue, field }: { issue: IssueDetail; field: IssueDetail['fields'][number] }) {
   const w = read(writing)
@@ -92,7 +95,7 @@ function FieldPicker({ issue, field }: { issue: IssueDetail; field: IssueDetail[
   const options = known?.status === 'ok' ? valueOptions(known.values) : []
   return (
     <Combobox
-      label={field.name}
+      label={titleOf(field)}
       value={null}
       placeholder={field.value}
       disabled={w?.busy}
@@ -117,7 +120,7 @@ function FieldInput({ issue, field }: { issue: IssueDetail; field: IssueDetail['
   const close = () => update(typing, ({ [key]: _closed, ...rest }) => rest)
   if (text === undefined) {
     return (
-      <List label={field.name}>
+      <List label={titleOf(field)}>
         <ListItem key={`${field.name}:value`} title={field.value} onPress={() => update(typing, (all) => ({ ...all, [key]: current }))} />
       </List>
     )
@@ -132,7 +135,7 @@ function FieldInput({ issue, field }: { issue: IssueDetail; field: IssueDetail['
       <Box direction="row" align="center" gap="xs">
         <Box grow shrink minWidth={0}>
           <Input
-            label={field.name}
+            label={titleOf(field)}
             labelHidden
             value={text}
             placeholder={field.empty ? field.value : undefined}
@@ -141,7 +144,7 @@ function FieldInput({ issue, field }: { issue: IssueDetail; field: IssueDetail['
             onSubmit={submit}
           />
         </Box>
-        <IconButton icon="close" label={`Cancel editing ${field.name}`} variant="ghost" size="sm" disabled={read(writing)?.busy} onPress={close} />
+        <IconButton icon="close" label={`Cancel editing ${titleOf(field)}`} variant="ghost" size="sm" disabled={read(writing)?.busy} onPress={close} />
       </Box>
       {text.trim() !== current ? (
         <Box paddingX="sm">
@@ -158,7 +161,7 @@ function FieldCell({ issue, field }: { issue: IssueDetail; field: IssueDetail['f
     <Stack gap="none">
       <Box paddingX="sm">
         <Text muted size="xs">
-          {field.name}
+          {titleOf(field)}
         </Text>
       </Box>
       {pickable(field) ? (

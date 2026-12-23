@@ -1,5 +1,5 @@
 import {
-  Button, Callout, Heading, IconButton, List, ListItem, Markdown, Row, Separator, Skeleton, Stack, Text, atom, read, set
+  Badge, Button, Callout, Heading, IconButton, List, ListItem, Markdown, Row, Separator, Skeleton, Stack, Text, atom, read, set
 } from 'orca'
 import { links, loadLinks } from '../listState'
 import { call, goBack, refreshTick, server, view } from '../state'
@@ -152,6 +152,15 @@ export function when(at: number): string {
   }
 }
 
+/** A date without the time, for a line of a list. */
+export function day(at: number): string {
+  try {
+    return new Date(at).toLocaleDateString(undefined, { dateStyle: 'medium' })
+  } catch {
+    return new Date(at).toISOString().slice(0, 10)
+  }
+}
+
 /** Comment keys, unique even when the CLI repeats or leaves out an id. */
 function commentKeys(issue: Detail): string[] {
   const seen = new Set<string>()
@@ -188,6 +197,7 @@ function LinkedIssues({ issue }: { issue: Detail }) {
                 key={linked.id}
                 title={`${linked.id} ${linked.summary}`}
                 description={linked.resolved ? 'Resolved' : undefined}
+                icon={linked.resolved ? 'check' : undefined}
                 onPress={() => openLinked(linked.id)}
               />
             ))}
@@ -221,7 +231,10 @@ function Body({ issue }: { issue: Detail }) {
   return (
     <Stack gap="sm">
       <Row gap="xs" align="center" justify="between">
-        <Text weight="semibold">{issue.id}</Text>
+        <Row gap="xs" align="center">
+          <Text weight="semibold">{issue.id}</Text>
+          {issue.resolved ? <Badge tone="success">Resolved</Badge> : null}
+        </Row>
         <Row gap="xs">
           <IconButton icon="edit" label="Edit summary and description" variant="ghost" disabled={editing(issue)} onPress={() => startEdit(issue)} />
           <OpenInBrowser url={issue.url} />

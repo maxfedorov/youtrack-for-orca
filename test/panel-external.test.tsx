@@ -1,5 +1,6 @@
 import { assert, hostError, mount, mockHost, test } from 'orca/testing'
 import * as panel from '../src/panel'
+import { openIssue, selectIssue } from './list'
 
 const ok = <T,>(data: T) => ({ ok: true as const, data })
 const issue = {
@@ -21,9 +22,9 @@ const requests = {
 test('a browser link that fails to open shows an error and the panel keeps working', async () => {
   const host = mockHost({ requests, results: { 'shell.openExternal': () => { throw hostError('action_failed') } } })
   const view = await mount(panel, { host })
-  await view.selectRows(view.find({ type: 'Table' }), ['DEMO-1'])
+  await selectIssue(view, 'DEMO-1')
   await view.press({ role: 'button', label: 'Open in browser' })
-  await view.activateRow(view.find({ type: 'Table' }), 'DEMO-1')
+  await openIssue(view, 'DEMO-1')
   await view.press({ role: 'button', label: 'Open in browser' })
   await new Promise((resolve) => setTimeout(resolve, 20))
   assert.equal(host.callsOf('shell.openExternal').length, 2)

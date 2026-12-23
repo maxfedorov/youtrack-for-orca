@@ -3,6 +3,7 @@ import { appliedQuery, listError, listStatus, loadSavedQueries, quickViewIds, ru
 import type { SavedQuery } from '../protocol'
 import { call, query, server } from '../state'
 import { Combobox, type ComboOption } from './Combobox'
+import { Filters } from './Filters'
 
 /** How long an emptied query waits before it runs: clearing the field and typing anew runs nothing. */
 const CLEARED_MS = 400
@@ -90,6 +91,7 @@ export function SearchBar() {
       <Input
         type="search"
         label="Query"
+        labelHidden
         value={text}
         invalid={invalid}
         placeholder="Search issues"
@@ -104,9 +106,11 @@ export function SearchBar() {
           {read(listError)}
         </Text>
       ) : null}
+      <Filters />
       {/* A list with a filter, not a Select: an account can see far more saved searches than a Select holds. */}
       <Combobox
         label="Saved searches"
+        labelHidden
         value={match?.id ?? null}
         placeholder={unavailable ? 'Saved searches unavailable' : 'Saved searches'}
         disabled={unavailable && saved.length === 0}

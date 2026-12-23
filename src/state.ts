@@ -53,7 +53,9 @@ export const notice = atom<string | null>(null)
 
 /** Error texts are drawn in `Text`, which refuses more than 16 KiB; keep them short. */
 export const MAX_MESSAGE = 2000
-const short = (text: string) => (text.length <= MAX_MESSAGE ? text : `${text.slice(0, MAX_MESSAGE - 1).replace(/[\ud800-\udbff]$/, '')}…`)
+/** The text cut to `max` characters, with an ellipsis when it was longer. */
+export const clip = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1).replace(/[\ud800-\udbff]$/, '')}…`)
+const short = (text: string) => clip(text, MAX_MESSAGE)
 const UNEXPECTED = 'The plugin got an unexpected answer. Try again.'
 /** Messages for the ways `plugin.request` rejects, by host error code. */
 const REJECTED: Record<string, string> = {

@@ -1,6 +1,8 @@
 /** Requests of the panel's settings view: prompt templates, the defaults of each server, and resetting the settings. */
 import { ok } from '../result.mjs'
-import { fallback, invalid, safeHandle, shortMessage, token } from './common.mjs'
+import { fallback, invalid, readSetting, safeHandle, shortMessage, token } from './common.mjs'
+import { MAX_COLUMNS, parseColumns } from '../query.mjs'
+import { isFieldName, statusFields, toServerFields } from '../server-fields.mjs'
 
 const isId = (v) => typeof v === 'string' && v !== ''
 
@@ -20,7 +22,7 @@ export const SETTING_DEFAULTS = Object.freeze({
 })
 
 export function registerSettingsHandlers(ctx) {
-  const { orca, orcaCli, state, templates, resolveServer } = ctx
+  const { orca, orcaCli, state, templates, resolveServer, serverFields } = ctx
   const handle = (name, fn) => safeHandle(orca, name, fn)
 
   handle('yt.templates', () => templates.list())
@@ -37,6 +39,33 @@ export function registerSettingsHandlers(ctx) {
       if (!done) failed.push(key)
     }
     return failed.length ? invalid(`Some settings could not be reset: ${failed.join(', ')}`) : ok({})
+  })
+
+  // The fields the list shows (the columns setting), those the server has, and its status field.
+  handle('yt.fields', async ({ server }) => {
+    const s = await resolveServer(server)
+    if (!s.ok) return s
+    const alias = s.data.alias
+    const [columns, known, statusField] = await Promise.all([readSetting(orca, 'columns'), serverFields.list(alias, true), serverFields.chosen(alias)])
+    const raw = known.ok ? known.data : []
+    const data = { columns: parseColumns(columns), fields: toServerFields(raw), status: statusFields(raw), statusField }
+    return ok(known.ok ? data : { ...data, fieldsError: shortMessage(known.error.message) })
+  })
+
+  handle('yt.fields.show', async ({ columns }) => {
+    if (!Array.isArray(columns) || columns.length > MAX_COLUMNS || !columns.every(isFieldName)) return invalid('Invalid fields')
+    const names = parseColumns(columns.join(','))
+    await orca.settings.set('columns', names.join(', '))
+    return ok({ columns: names })
+  })
+
+  /** `field` null: the plugin finds the status field itself. */
+  handle('yt.fields.status', async ({ server, field }) => {
+    if (field !== null && !isFieldName(field)) return invalid('Invalid field')
+    const s = await resolveServer(server)
+    if (!s.ok) return s
+    await state.setStatusField(s.data.alias, field)
+    return ok({})
   })
 
   // The projects to choose from and each server's default; the panel lists the servers itself.

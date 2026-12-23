@@ -131,19 +131,19 @@ function Form({ id, p }: { id: string; p: StartPrepare }) {
             labelHidden
             value={finishField.name}
             disabled={promptOff}
-            options={(p.finish?.fields ?? []).map((f) => ({ value: f.name, label: f.name }))}
+            options={(p.finish?.fields ?? []).map((f) => ({ value: f.name, label: f.label ?? f.name }))}
             onChange={(value) => setFinish({ field: value })}
           />
         </Field>
       ) : null}
       {finishField ? (
-        <Field label={`Then set ${finishField.name} to`}>
+        <Field label={`Then set ${finishField.label ?? finishField.name} to`}>
           <Select
-            label={`Then set ${finishField.name} to`}
+            label={`Then set ${finishField.label ?? finishField.name} to`}
             labelHidden
             value={read(finishState) || NO_STATE}
             disabled={promptOff}
-            options={[{ value: NO_STATE, label: "Don't change" }, ...finishField.values.map((s) => ({ value: s, label: s }))]}
+            options={[{ value: NO_STATE, label: "Don't change" }, ...finishField.values.map((s) => ({ value: s, label: finishField.labels?.[s] ?? s }))]}
             onChange={(value) => setFinish({ state: value === NO_STATE ? '' : value })}
           />
         </Field>

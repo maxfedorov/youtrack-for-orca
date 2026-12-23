@@ -1,5 +1,6 @@
 import { assert, mount, mockHost, test } from 'orca/testing'
 import * as panel from '../src/panel'
+import { openIssue } from './list'
 
 const ok = <T,>(data: T) => ({ ok: true as const, data })
 const fail = (code: string, message: string) => ({ ok: false as const, error: { code, message } })
@@ -36,7 +37,7 @@ const box = { type: 'Textarea', label: 'Add comment' }
 const send = { role: 'button', text: 'Send' }
 const open = async (host: any) => {
   const view = await mount(panel, { host })
-  await view.activateRow(view.find({ type: 'Table' }), 'DEMO-1')
+  await openIssue(view, 'DEMO-1')
   return view
 }
 const clean = (view: any) => {

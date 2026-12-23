@@ -1,5 +1,6 @@
 import { assert, mount, mockHost, test } from 'orca/testing'
 import * as panel from '../src/panel'
+import { openIssue } from './list'
 
 const ok = <T,>(data: T) => ({ ok: true as const, data })
 const row = { id: 'DEMO-1', summary: 'Old title', created: 1, updated: 2, resolved: false, url: 'https://main.example.com/issue/DEMO-1' }
@@ -20,7 +21,7 @@ function host(update: (input: any) => unknown = () => ok({})) {
 const calls = (h: any, name: string) => h.callsOf('plugin.request').filter((c: any) => c.name === name)
 async function editing(h: any) {
   const view = await mount(panel, { host: h })
-  await view.activateRow(view.find({ type: 'Table' }), 'DEMO-1')
+  await openIssue(view, 'DEMO-1')
   await view.press({ label: 'Edit summary and description' })
   return view
 }

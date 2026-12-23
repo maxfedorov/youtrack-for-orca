@@ -1,5 +1,6 @@
 import { assert, mount, mockHost, test } from 'orca/testing'
 import * as panel from '../src/panel'
+import { openIssue } from './list'
 
 const ok = <T,>(data: T) => ({ ok: true as const, data })
 const row = (n: number) => ({
@@ -23,7 +24,7 @@ const host = (links: unknown) =>
   })
 const open = async (links: unknown) => {
   const view = await mount(panel, { host: host(links) })
-  await view.activateRow(view.find({ type: 'Table' }), 'DEMO-1')
+  await openIssue(view, 'DEMO-1')
   return view
 }
 
@@ -58,7 +59,7 @@ test('pressing a blocker opens it, and Back returns to the blocked issue', async
   const h = host([{ type: 'depends on', issues: [linked(2), linked(7)] }])
   const asked = () => h.callsOf('plugin.request').filter((c: any) => c.name === 'yt.issue.get').map((c: any) => c.input.id)
   const view = await mount(panel, { host: h })
-  await view.activateRow(view.find({ type: 'Table' }), 'DEMO-1')
+  await openIssue(view, 'DEMO-1')
   assert.ok(view.find({ type: 'Link', text: 'DEMO-7' }))
   await view.press({ type: 'Link', text: 'DEMO-2' })
   assert.equal(asked().at(-1), 'DEMO-2')
